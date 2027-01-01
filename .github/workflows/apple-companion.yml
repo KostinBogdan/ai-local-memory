@@ -1,0 +1,69 @@
+name: Apple companion preview
+
+on:
+  push:
+    branches: [apple-preview]
+    paths:
+      - 'apple/**'
+      - '.github/workflows/apple-companion.yml'
+  pull_request:
+    paths:
+      - 'apple/**'
+      - '.github/workflows/apple-companion.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apple:
+    # Hosted standard runners are free for public repositories. Never
+    # consume a private repository's paid/included build minutes from this file.
+    if: github.event.repository.private == false && github.ref == 'refs/heads/apple-preview'
+    runs-on: macos-26
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Confirm pinned Xcode and SDKs
+        run: |
+          test -d "$DEVELOPER_DIR"
+          xcodebuild -version
+          xcrun swift --version
+          xcodebuild -showsdks
+      - name: Test Foundation-only core on macOS
+        run: swift test --package-path apple --scratch-path "$RUNNER_TEMP/kostcore-swift-tests"
+      - name: Compile native iPhone and iPad simulator app (unsigned)
+        run: |
+          xcodebuild -project apple/KostcoreApple.xcodeproj -scheme KostcoreApple \
+            -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/kostcore-ios" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Compile native macOS app (unsigned)
+        run: |
+          xcodebuild -project apple/KostcoreApple.xcodeproj -scheme KostcoreApple \
+            -configuration Debug -sdk macosx \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/kostcore-macos" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Package unsigned preview artifacts
+        run: |
+          mkdir -p "$RUNNER_TEMP/kostcore-apple-artifacts"
+          ios="$RUNNER_TEMP/kostcore-ios/Build/Products/Debug-iphonesimulator/KostcoreApple.app"
+          mac="$RUNNER_TEMP/kostcore-macos/Build/Products/Debug/KostcoreApple.app"
+          test -d "$ios" && test -d "$mac"
+          ditto -c -k --keepParent "$ios" "$RUNNER_TEMP/kostcore-apple-artifacts/IKNOW-KOSTCORE-iOS-simulator-unsigned.zip"
+          ditto -c -k --keepParent "$mac" "$RUNNER_TEMP/kostcore-apple-artifacts/IKNOW-KOSTCORE-macOS-unsigned.zip"
+          cd "$RUNNER_TEMP/kostcore-apple-artifacts"
+          shasum -a 256 ./*.zip > SHA256SUMS
+      - name: Upload unsigned Apple preview artifacts
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: kostcore-apple-preview-unsigned
+          path: ${{ runner.temp }}/kostcore-apple-artifacts/
+          if-no-files-found: error
+          retention-days: 7

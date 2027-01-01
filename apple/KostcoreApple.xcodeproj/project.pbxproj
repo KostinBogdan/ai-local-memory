@@ -1,0 +1,245 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+
+/* Begin PBXBuildFile section */
+        A10000000000000000000001 /* Workspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* Workspace.swift */; };
+        A10000000000000000000002 /* LocalRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* LocalRepository.swift */; };
+        A10000000000000000000003 /* DocumentImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* DocumentImport.swift */; };
+        A10000000000000000000004 /* VoiceCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* VoiceCommand.swift */; };
+        A10000000000000000000005 /* WorkspaceModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* WorkspaceModel.swift */; };
+        A10000000000000000000006 /* KostcoreApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* KostcoreApp.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+        A20000000000000000000001 /* Workspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Workspace.swift; path = Sources/KostcoreCore/Workspace.swift; sourceTree = "<group>"; };
+        A20000000000000000000002 /* LocalRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LocalRepository.swift; path = Sources/KostcoreCore/LocalRepository.swift; sourceTree = "<group>"; };
+        A20000000000000000000003 /* DocumentImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DocumentImport.swift; path = Sources/KostcoreCore/DocumentImport.swift; sourceTree = "<group>"; };
+        A20000000000000000000004 /* VoiceCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VoiceCommand.swift; path = Sources/KostcoreCore/VoiceCommand.swift; sourceTree = "<group>"; };
+        A20000000000000000000005 /* WorkspaceModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WorkspaceModel.swift; path = App/WorkspaceModel.swift; sourceTree = "<group>"; };
+        A20000000000000000000006 /* KostcoreApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = KostcoreApp.swift; path = App/KostcoreApp.swift; sourceTree = "<group>"; };
+        A20000000000000000000007 /* macOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = macOS.entitlements; path = App/macOS.entitlements; sourceTree = "<group>"; };
+        A20000000000000000000008 /* KostcoreApple.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KostcoreApple.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+        A30000000000000000000001 /* Frameworks */ = {
+            isa = PBXFrameworksBuildPhase;
+            buildActionMask = 2147483647;
+            files = ();
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+        A40000000000000000000001 = {
+            isa = PBXGroup;
+            children = (
+                A40000000000000000000002 /* Core */,
+                A40000000000000000000003 /* App */,
+                A40000000000000000000004 /* Products */,
+            );
+            sourceTree = "<group>";
+        };
+        A40000000000000000000002 /* Core */ = {
+            isa = PBXGroup;
+            children = (
+                A20000000000000000000001 /* Workspace.swift */,
+                A20000000000000000000002 /* LocalRepository.swift */,
+                A20000000000000000000003 /* DocumentImport.swift */,
+                A20000000000000000000004 /* VoiceCommand.swift */,
+            );
+            name = Core;
+            sourceTree = "<group>";
+        };
+        A40000000000000000000003 /* App */ = {
+            isa = PBXGroup;
+            children = (
+                A20000000000000000000005 /* WorkspaceModel.swift */,
+                A20000000000000000000006 /* KostcoreApp.swift */,
+                A20000000000000000000007 /* macOS.entitlements */,
+            );
+            name = App;
+            sourceTree = "<group>";
+        };
+        A40000000000000000000004 /* Products */ = {
+            isa = PBXGroup;
+            children = (A20000000000000000000008 /* KostcoreApple.app */,);
+            name = Products;
+            sourceTree = "<group>";
+        };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+        A50000000000000000000001 /* KostcoreApple */ = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = A90000000000000000000002 /* Target configurations */;
+            buildPhases = (
+                A70000000000000000000001 /* Sources */,
+                A30000000000000000000001 /* Frameworks */,
+                A60000000000000000000001 /* Resources */,
+            );
+            buildRules = ();
+            dependencies = ();
+            name = KostcoreApple;
+            productName = KostcoreApple;
+            productReference = A20000000000000000000008 /* KostcoreApple.app */;
+            productType = "com.apple.product-type.application";
+        };
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+        A50000000000000000000002 /* Project object */ = {
+            isa = PBXProject;
+            attributes = {
+                BuildIndependentTargetsInParallel = YES;
+                LastSwiftUpdateCheck = 2600;
+                LastUpgradeCheck = 2600;
+                TargetAttributes = {
+                    A50000000000000000000001 = {
+                        CreatedOnToolsVersion = 26.6;
+                    };
+                };
+            };
+            buildConfigurationList = A90000000000000000000001 /* Project configurations */;
+            compatibilityVersion = "Xcode 14.0";
+            developmentRegion = en;
+            hasScannedForEncodings = 0;
+            knownRegions = (en, Base);
+            mainGroup = A40000000000000000000001;
+            productRefGroup = A40000000000000000000004 /* Products */;
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (A50000000000000000000001 /* KostcoreApple */,);
+        };
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+        A60000000000000000000001 /* Resources */ = {
+            isa = PBXResourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = ();
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+        A70000000000000000000001 /* Sources */ = {
+            isa = PBXSourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = (
+                A10000000000000000000001 /* Workspace.swift in Sources */,
+                A10000000000000000000002 /* LocalRepository.swift in Sources */,
+                A10000000000000000000003 /* DocumentImport.swift in Sources */,
+                A10000000000000000000004 /* VoiceCommand.swift in Sources */,
+                A10000000000000000000005 /* WorkspaceModel.swift in Sources */,
+                A10000000000000000000006 /* KostcoreApp.swift in Sources */,
+            );
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+        A80000000000000000000001 /* Debug */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CLANG_ENABLE_MODULES = YES;
+                SWIFT_VERSION = 5.0;
+                SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+                ENABLE_TESTABILITY = YES;
+                DEBUG_INFORMATION_FORMAT = dwarf;
+            };
+            name = Debug;
+        };
+        A80000000000000000000002 /* Release */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CLANG_ENABLE_MODULES = YES;
+                SWIFT_VERSION = 5.0;
+                SWIFT_COMPILATION_MODE = wholemodule;
+                DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+            };
+            name = Release;
+        };
+        A80000000000000000000003 /* Debug target */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CODE_SIGN_STYLE = Automatic;
+                "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = App/macOS.entitlements;
+                CURRENT_PROJECT_VERSION = 1;
+                MARKETING_VERSION = 0.1.0;
+                PRODUCT_BUNDLE_IDENTIFIER = org.iknow.kostcore.preview;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                GENERATE_INFOPLIST_FILE = YES;
+                INFOPLIST_KEY_CFBundleDisplayName = "IKNOW KOSTCORE";
+                INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+                INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+                INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+                INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+                SDKROOT = auto;
+                SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+                SUPPORTS_MACCATALYST = NO;
+                TARGETED_DEVICE_FAMILY = "1,2";
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                MACOSX_DEPLOYMENT_TARGET = 14.0;
+                SWIFT_EMIT_LOC_STRINGS = YES;
+                SWIFT_VERSION = 5.0;
+                SWIFT_STRICT_CONCURRENCY = minimal;
+            };
+            name = Debug;
+        };
+        A80000000000000000000004 /* Release target */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CODE_SIGN_STYLE = Automatic;
+                "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = App/macOS.entitlements;
+                CURRENT_PROJECT_VERSION = 1;
+                MARKETING_VERSION = 0.1.0;
+                PRODUCT_BUNDLE_IDENTIFIER = org.iknow.kostcore.preview;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                GENERATE_INFOPLIST_FILE = YES;
+                INFOPLIST_KEY_CFBundleDisplayName = "IKNOW KOSTCORE";
+                INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+                INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+                INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+                INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+                SDKROOT = auto;
+                SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+                SUPPORTS_MACCATALYST = NO;
+                TARGETED_DEVICE_FAMILY = "1,2";
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                MACOSX_DEPLOYMENT_TARGET = 14.0;
+                SWIFT_EMIT_LOC_STRINGS = YES;
+                SWIFT_VERSION = 5.0;
+                SWIFT_STRICT_CONCURRENCY = minimal;
+            };
+            name = Release;
+        };
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+        A90000000000000000000001 /* Project configurations */ = {
+            isa = XCConfigurationList;
+            buildConfigurations = (
+                A80000000000000000000001 /* Debug */,
+                A80000000000000000000002 /* Release */,
+            );
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+        A90000000000000000000002 /* Target configurations */ = {
+            isa = XCConfigurationList;
+            buildConfigurations = (
+                A80000000000000000000003 /* Debug target */,
+                A80000000000000000000004 /* Release target */,
+            );
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+/* End XCConfigurationList section */
+    };
+    rootObject = A50000000000000000000002 /* Project object */;
+}

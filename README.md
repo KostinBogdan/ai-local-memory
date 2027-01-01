@@ -167,6 +167,12 @@ interactive Windows task for the current user. They capture the selected path.
 Neither runs during setup. Scheduled backups accumulate until manually removed.
 Registration is untested. Check for existing registrations before use.
 
+## Apple companion / Apple-компаньон
+
+This branch contains a native SwiftUI preview for iPhone/iPad and macOS with a local-only workspace, notes, file selection and context export. [English guide](apple/README.md) / [Русский](apple/README.ru.md). CI compiles unsigned iOS Simulator and macOS app bundles; the simulator build is not a signed device IPA and the macOS app is not notarized. Device launch and Meta DAT integration remain unverified.
+
+В этой ветке — нативный локальный SwiftUI-компаньон для iPhone/iPad и macOS: проекты, заметки, выбор файла, контекст и ручной экспорт. [Руководство RU](apple/README.ru.md) / [EN](apple/README.md). CI собирает неподписанные iOS Simulator и macOS .app; это не подписанный IPA для iPhone и не нотарифицированное приложение Mac. Запуск на устройствах и Meta DAT ещё не проверены.
+
 ## Current work / Текущая работа
 
 **English:** The [P0 preview](https://github.com/KostinBogdan/ai-local-memory/tree/p0-preview) development branch adds explicitly authorized local folder indexing with SHA-256, incremental extraction, logical source references and freshness status, and MCP hardening. Linux: 41 discovered and 3 integration tests passed. Windows: 40 discovered and 3 integration tests passed, one Unix FIFO test skipped; a real Hidden attribute check also passed. The v0.1.0 tag remains unchanged. This branch is not a production release: GUI integration, automatic sync, external accounts, per-agent ACL and actual OS settings are unfinished.
