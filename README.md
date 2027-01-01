@@ -171,6 +171,13 @@ The platform is designed around one practical workflow: ask a question, obtain a
 
 See [ROADMAP.md](ROADMAP.md) for milestones, boundaries and acceptance tests.
 
+## Development team
+
+- **[Bogdan Kostin (Iknow)](https://github.com/KostinBogdan)** — project creator, owner and maintainer.
+- **Gogi** — AI development collaborator, supporting architecture, implementation, testing, documentation and coordination of AI agents under the maintainer's direction.
+
+Gogi is an OpenAI-powered assistant, not a human maintainer. This is an independently developed project, not an official OpenAI product or endorsement.
+
 ## License
 
 [MIT License](LICENSE). Copyright (c) 2027 Bogdan Kostin.
