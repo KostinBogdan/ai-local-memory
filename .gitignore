@@ -34,3 +34,6 @@
 !/test_launcher_ui.py
 !/DESKTOP.md
 !/DESKTOP.ru.md
+!/.github/
+!/.github/workflows/
+!/.github/workflows/desktop-preview.yml
