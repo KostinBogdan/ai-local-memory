@@ -13,7 +13,7 @@ The goal is an independently owned, local-first knowledge workspace. It does not
 
 ## P0: usable local workspace
 
-The p0-preview branch contains the initial local folder-sync and MCP hardening slice. Unit and integration tests passed on synthetic Linux/Windows fixtures (see README for exact counts and one platform skip). Local launch access profiles are also implemented in preview; authenticated remote and per-source permissions and desktop integration remain planned.
+The p0-preview branch contains the initial local folder-sync and MCP hardening slice. Unit and integration tests passed on synthetic Linux/Windows fixtures (see README for exact counts and one platform skip). Local launch access profiles are also implemented in preview; a working local PySide6 desktop launcher is now integrated in preview; authenticated remote and per-source permissions, packaging and remaining desktop features are still planned.
 
 - Desktop launcher (Python/PySide6), two-panel source and document navigation, project selection, source status, explicit indexing and local-only search.
 - Onboarding: select an approved directory, index supported files, connect a compatible MCP client.

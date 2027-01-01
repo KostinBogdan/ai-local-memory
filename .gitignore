@@ -27,3 +27,10 @@
 !/test_mcp_profiles.py
 !/MCP_PROFILES.md
 !/MCP_PROFILES.ru.md
+!/launcher.py
+!/launcher_backend.py
+!/requirements-desktop.txt
+!/test_launcher_backend.py
+!/test_launcher_ui.py
+!/DESKTOP.md
+!/DESKTOP.ru.md

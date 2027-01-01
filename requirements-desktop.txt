@@ -1,0 +1,2 @@
+# Official Qt for Python Essentials wheel; QtCore + QtGui + QtWidgets + QtTest.
+PySide6-Essentials==6.10.2
