@@ -1,4 +1,4 @@
-import contextlib, hashlib, json, math, os, re, sqlite3, struct, urllib.request, uuid
+import contextlib, hashlib, io, json, math, os, re, sqlite3, struct, urllib.request, uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -18,6 +18,8 @@ def validate_settings(cfg):
     return cfg
 
 FOLDERS = 'Memory Documents Backups Config'.split()
+DOCUMENT_SUFFIXES = {'.txt', '.md', '.csv', '.docx', '.pdf'}
+MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
 KINDS = ('working', 'long_term', 'project', 'episode', 'shared', 'document')
 PROJ = re.compile(r'[a-z0-9][a-z0-9_-]{0,63}\Z')
 SECRET = re.compile(r'(?i)-----BEGIN [^-\n]*PRIVATE KEY-----|\b(?:sk-[\w-]{16,}|gh[pousr]_[\w]{20,}|github_pat_[\w_]{20,}|AKIA[A-Z0-9]{16})\b|(?:token|api[_ -]?key|password|пароль|секрет)\s*[:=]\s*[^\s]{4,}')
@@ -69,6 +71,13 @@ class Store:
               FOREIGN KEY(id) REFERENCES items(id));
             CREATE TABLE IF NOT EXISTS sources(project TEXT, source TEXT, chunk INTEGER, id TEXT,
               PRIMARY KEY(project,source,chunk), FOREIGN KEY(id) REFERENCES items(id));
+            CREATE TABLE IF NOT EXISTS folder_sync_roots(project TEXT NOT NULL, label TEXT NOT NULL,
+              root TEXT NOT NULL, device TEXT NOT NULL, inode TEXT NOT NULL, PRIMARY KEY(project,label));
+            CREATE TABLE IF NOT EXISTS folder_sync_files(project TEXT NOT NULL, label TEXT NOT NULL,
+              relative_path TEXT NOT NULL, source TEXT NOT NULL, fingerprint TEXT,
+              source_version INTEGER NOT NULL, status TEXT NOT NULL,
+              PRIMARY KEY(project,label,relative_path), UNIQUE(project,source),
+              FOREIGN KEY(project,label) REFERENCES folder_sync_roots(project,label));
             CREATE VIRTUAL TABLE IF NOT EXISTS idx USING fts5(id UNINDEXED,title,body,tokenize='unicode61');
             """)
     @contextlib.contextmanager
@@ -158,6 +167,8 @@ class Store:
                     raise LookupError('version not found')
                 d.update(dict(v))
             self.log(c,'read',id,project)
+            if d['kind']=='document':
+                d.update(self._source_refs(c,project,id))
             d.pop('sha',None); d.pop('deleted',None)
             return d
     def update(self,project,id,expected_version,title,body):
@@ -217,6 +228,9 @@ class Store:
                     scores[id]=scores.get(id,0)+1/(20+n)
             ids=sorted(scores,key=lambda id:(-scores[id],id))[:limit]
             hits=[dict(c.execute('SELECT id,kind,title,version,updated FROM items WHERE id=?',(id,)).fetchone()) for id in ids]
+            for hit in hits:
+                if hit['kind']=='document':
+                    hit.update(self._source_refs(c,project,hit['id']))
             self.log(c,'search',None,project)
             return {'hits':hits,'mode':'hybrid' if v else 'fts','query_vector_available':bool(v)}
     def context(self,project,query='',limit=8):
@@ -229,6 +243,22 @@ class Store:
                 ORDER BY updated DESC LIMIT ?""",(project,limit))]
             self.log(c,'context',None,project)
         return {'project':project,'recent':recent,'related':self.search(project,query,limit)['hits'] if query.strip() else []}
+    def _source_refs(self,c,project,id):
+        rows=c.execute("""
+            SELECT s.source,s.chunk,f.label,f.relative_path,f.source_version,f.status
+            FROM sources s LEFT JOIN folder_sync_files f ON f.project=s.project AND f.source=s.source
+            WHERE s.project=? AND s.id=? ORDER BY s.source,s.chunk LIMIT 17
+        """,(project,id)).fetchall()
+        refs=[]
+        for row in rows[:16]:
+            ref=dict(row)
+            if ref['label'] is None:
+                ref['relative_path']=ref['source']
+                ref['status']='manual'
+            if SECRET.search(ref['source']):
+                ref.update(source=None,label=None,relative_path=None,status='redacted')
+            refs.append(ref)
+        return {'sources':refs,'sources_truncated':len(rows)>16}
     def _source(self,relative):
         base=(self.root/'Documents').resolve()
         if base != self.root/'Documents':
@@ -237,7 +267,7 @@ class Store:
         p=(base/rel).resolve()
         if rel.is_absolute() or '..' in rel.parts or not p.is_relative_to(base) or p != base/rel:
             raise ValueError('supply a normal relative path under Documents')
-        if p.suffix.lower() not in {'.txt','.md','.csv','.docx','.pdf'} or any(x.startswith('.') for x in rel.parts):
+        if p.suffix.lower() not in DOCUMENT_SUFFIXES or any(x.startswith('.') for x in rel.parts):
             raise ValueError('unsupported or hidden file')
         return p,p.relative_to(base).as_posix()
     def _unlink_source(self,c,project,source):
@@ -250,21 +280,33 @@ class Store:
         return len(ids)
     def index(self,project,relative):
         project_id(project); p,source=self._source(relative)
-        if p.stat().st_size>10*1024*1024:
+        # Use the same regular-file, link and identity checks as folder sync.
+        from folder_sync import _read, _root_info, _identity
+        base=self.root/'Documents'
+        raw=_read(base,p,_identity(_root_info(base)))
+        results=self._prepare_document(p.name,raw)
+        with self.conn() as c:
+            c.execute('BEGIN IMMEDIATE')
+            return self._index_prepared(c,project,source,results)
+    def _prepare_document(self,name,raw):
+        if len(raw)>MAX_DOCUMENT_BYTES:
             raise ValueError('maximum file size 10 MiB')
-        if p.suffix.lower()=='.pdf':
+        suffix=Path(name).suffix.lower()
+        if suffix not in DOCUMENT_SUFFIXES:
+            raise ValueError('unsupported file')
+        if suffix=='.pdf':
             try:
                 from pypdf import PdfReader
             except ImportError as e:
                 raise ValueError('PDF text extraction requires optional pypdf. Export a UTF-8 text copy locally.') from e
-            pdf=PdfReader(p)
+            pdf=PdfReader(io.BytesIO(raw))
             if len(pdf.pages)>200 or pdf.is_encrypted:
                 raise ValueError('PDF must be unencrypted and at most 200 pages')
             s='\n'.join(page.extract_text() or '' for page in pdf.pages)
-        elif p.suffix.lower()=='.docx':
+        elif suffix=='.docx':
             import zipfile
             import xml.etree.ElementTree as ET
-            with zipfile.ZipFile(p) as z:
+            with zipfile.ZipFile(io.BytesIO(raw)) as z:
                 if sum(i.file_size for i in z.infolist())>40*1024*1024:
                     raise ValueError('DOCX decompression limit exceeded')
                 xml=z.read('word/document.xml')
@@ -274,26 +316,26 @@ class Store:
             ns='{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
             s='\n'.join(''.join(t.text or '' for t in paragraph.iter(ns+'t')) for paragraph in doc.iter(ns+'p'))
         else:
-            s=p.read_text(encoding='utf-8-sig')
+            s=raw.decode('utf-8-sig').replace('\r\n','\n').replace('\r','\n')
         if not s.strip() or len(s)>200000 or SECRET.search(s):
             raise ValueError('empty, extraction too large, or possible credentials; not indexed')
         chunks=[s[i:i+2000].strip() for i in range(0,len(s),1800)]
         chunks=[t for t in chunks if t]
         results=[]
         for n,b in enumerate(chunks,1):
-            title=f'{p.name[:200]} #{n}'
+            title=f'{name[:200]} #{n}'
             safe_text(title,b)
             results.append((title,b,self.embed(title+'\n'+b)))
-        with self.conn() as c:
-            c.execute('BEGIN IMMEDIATE')
-            prior=c.execute('SELECT i.sha FROM sources s JOIN items i ON i.id=s.id WHERE s.project=? AND s.source=? ORDER BY s.chunk',(project,source)).fetchall()
-            if [r[0] for r in prior]==[digest(b) for _,b,_ in results]:
-                return {'source':source,'chunks':len(prior),'unchanged':True}
-            self._unlink_source(c,project,source)
-            for n,(title,b,v) in enumerate(results,1):
-                r=self._save(c,project,'document',title,b,v)
-                c.execute('INSERT INTO sources VALUES(?,?,?,?)',(project,source,n,r['id']))
-            self.log(c,'index',None,project)
+        return results
+    def _index_prepared(self,c,project,source,results):
+        prior=c.execute('SELECT i.sha FROM sources s JOIN items i ON i.id=s.id WHERE s.project=? AND s.source=? ORDER BY s.chunk',(project,source)).fetchall()
+        if [r[0] for r in prior]==[digest(b) for _,b,_ in results]:
+            return {'source':source,'chunks':len(prior),'unchanged':True}
+        self._unlink_source(c,project,source)
+        for n,(title,b,v) in enumerate(results,1):
+            r=self._save(c,project,'document',title,b,v)
+            c.execute('INSERT INTO sources VALUES(?,?,?,?)',(project,source,n,r['id']))
+        self.log(c,'index',None,project)
         return {'source':source,'chunks':len(results),'unchanged':False}
     def unindex(self,project,relative):
         project_id(project); _,source=self._source(relative)

@@ -30,6 +30,12 @@ def main():
             q.add_argument('--version',type=int)
         if cmd=='context':
             q.add_argument('--query',default='')
+    folder=sub.add_parser('sync-folder')
+    folder.add_argument('project')
+    folder.add_argument('label')
+    folder.add_argument('directory',type=data_directory)
+    folder.add_argument('--confirm-folder-access',action='store_true',required=True,
+                        help='confirm indexing the selected folder; enabled MCP clients can retrieve indexed content')
     a=p.parse_args()
     db=Store(a.home)
     if hasattr(a,'project'):
@@ -40,6 +46,9 @@ def main():
         r={'file':str(db.backup())}
     elif a.cmd=='index':
         r=[db.index(a.project,f) for f in a.file]
+    elif a.cmd=='sync-folder':
+        from folder_sync import sync_folder
+        r=sync_folder(db,a.project,a.label,a.directory,confirmed=a.confirm_folder_access)
     elif a.cmd=='unindex':
         r=db.unindex(a.project,a.file)
     elif a.cmd=='reembed':

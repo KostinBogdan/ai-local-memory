@@ -83,7 +83,7 @@ def main():
         req=None
         try:
             req=json.loads(line)
-        except (UnicodeError,ValueError):
+        except (UnicodeError,ValueError,RecursionError):
             write({'jsonrpc':'2.0','id':None,'error':{'code':-32700,'message':'Parse error'}});continue
         if not isinstance(req,dict) or req.get('jsonrpc')!='2.0' or not isinstance(req.get('method'),str):
             write({'jsonrpc':'2.0','id':None,'error':{'code':-32600,'message':'Invalid request'}});continue
@@ -124,7 +124,7 @@ def main():
                             raise TypeError(f'Invalid type for {n}')
                     out=fn(*bound.args,**bound.kwargs)
                     val={'content':[{'type':'text','text':json.dumps(out,ensure_ascii=False)}]}
-                except (OverflowError, KeyError, TypeError, ValueError, PermissionError, LookupError, sqlite3.Error, OSError) as exc:
+                except (OverflowError, KeyError, TypeError, ValueError, PermissionError, LookupError, sqlite3.Error, OSError, RecursionError) as exc:
                     message=str(exc) if type(exc) in (ValueError,PermissionError,LookupError) else 'Invalid call or local store unavailable'
                     val={'content':[{'type':'text','text':message}],'isError':True}
             else:

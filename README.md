@@ -1,12 +1,14 @@
 # IKNOW KOSTCORE
 
+English | [Русский](README.ru.md) | [Roadmap](ROADMAP.md) | [Дорожная карта](ROADMAP.ru.md)
+
 **Memory at the core.** A local-first knowledge platform for people and AI agents.
 
 [AI Local Memory](#pick-up-where-you-left-off) is the existing open-source memory core. The IKNOW KOSTCORE platform builds on it: your own storage, selective context retrieval, and a single place to manage approved data sources across compatible AI clients.
 
-> **Project status:** The v0.1.0 memory core is implemented and tested as described below. The v0.2 interface is a standalone interactive design prototype using fictional data; it is not connected to the core, local files, cloud accounts or AI models. Future integrations are in the [development roadmap](ROADMAP.md).
+> **Project status:** The v0.1.0 memory core is implemented and tested as described below. The v0.3.2 interface is a standalone interactive design prototype using fictional data; it is not connected to the core, local files, cloud accounts or AI models. Future integrations are in the [development roadmap](ROADMAP.md).
 
-[Open the interactive design prototype file](IKNOW-KOSTCORE-v0.2-Demo.html), choose Download raw file on GitHub, and open the downloaded HTML locally in a browser to explore the two-panel interface. The demo makes no external network requests.
+[Open the interactive design prototype file](IKNOW-KOSTCORE-v0.3.2-UX-Demo.html), choose Download raw file on GitHub, and open the downloaded HTML locally in a browser to explore the two-panel interface. The demo makes no external network requests. It includes a chat composer, file/audio/video attachment examples, destination and context preview, and simulated Windows/Linux system settings with backup and rollback. 25 logic checks passed; the corrected desktop chat and settings layouts were visually checked in Chrome on Windows. The mobile viewport still needs visual verification. The UI is not connected to the core or the operating system.
 
 AI Local Memory gives developers and project leads a place to keep project
 knowledge outside any one chat. Your files stay on your computer. A local
@@ -164,6 +166,14 @@ Only after configuring AI_MEMORY_HOME, optionally run .\Register-Codex.ps1 or
 interactive Windows task for the current user. They capture the selected path.
 Neither runs during setup. Scheduled backups accumulate until manually removed.
 Registration is untested. Check for existing registrations before use.
+
+## P0 development preview - local folder indexing
+
+This branch is a development candidate, not an installed desktop application or a new stable release. The new `sync-folder` command indexes supported files from an explicitly authorized local folder into a named project. Each scan hashes eligible files and only re-extracts changed content. Search returns logical source references (label, relative path, version, chunk and freshness status). It is not a continuous watcher or cloud connector. See [FOLDER_SYNC.md](FOLDER_SYNC.md).
+
+Verified on synthetic fixtures: Linux Python 3.12.16 / SQLite 3.55.0: 41 discovered tests and 3 dependency integration tests passed. Windows Python 3.14.5 / SQLite 3.50.4: 40 discovered tests passed, one Unix FIFO test skipped, all 3 integration tests passed (MCP 1.30.0, python-docx 1.2.0, pypdf 6.21.4; pip check passed). A separate real Windows hidden-file attribute check passed. The Windows path/handle timestamp incompatibility found in review was corrected and regression-tested.
+
+Still unfinished: graphical launcher connected to the core, continuous sync, real cloud/model integration, per-agent and per-source ACL, encrypted storage, actual OS settings changes, cross-platform installation and performance tests. Existing project-wide grants apply to allowed local MCP clients; not a security sandbox. Windows reparse-point edge cases and the installer are not comprehensively verified. Use a fresh private test data directory.
 
 ## Development direction
 
