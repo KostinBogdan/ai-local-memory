@@ -1,0 +1,33 @@
+# Android companion acceptance / Приёмка
+
+## Verified on current cloud executor
+
+- `bash scripts/test-core.sh`: 37/37 dependency-free state machine checks. OpenJDK runtime 21, built-in compiler module (no CLI javac/ct.sym); JDK17 CI will use --release 17.
+- `bash scripts/verify-source.sh`: Java grammar parse (including Activity), XML parse, manifest no requested permissions, backup disabled, no background components, explicit intents, shell syntax.
+- SDK preflight fails without installed Android toolchain; no generated APK, no signature, no emulator or hardware tests. CI artifact is only after successful full compilation and signing.
+
+## Manual emulator / real Android phone tests (pending)
+
+| # | Action | Acceptance |
+|---|---|---|
+| 1 | Launch on supported OS offline | opens without glasses or sign-in; no permission dialog |
+| 2 | Portrait 390×844, landscape and tablet | composer and + reachable, sources readable; two panes only on wide layout; insets/keyboard do not cover controls |
+| 3 | Type draft, rotate, return after app restart | project-specific text survives; source permissions/input state revalidated |
+| 4 | Choose a synthetic TXT, photo, video and audio via system picker | metadata only until explicit thumbnail preview; reject inaccessible URI with understandable status; cancel no changes |
+| 5 | Preview selected synthetic photo/video | thumbnail only when chosen provider supports; no persisted pixels/URI or external AI send; API26–28 metadata only |
+| 6 | Remove, 5-attachment cap, oversized/long text | count limit clear; size metadata never implies upload; 3000 chars bound; draft preserved |
+| 7 | Choose source, link-only, preview/confirm | exact project, text, chosen metadata, links and optional excerpt; no hidden source; queue state “not sent” |
+| 8 | Switch active project, restart, return | no cross-project draft/queue/context; stale confirmation rejected |
+| 9 | Save one synthetic packet, export to local Documents | selected text/metadata only; no raw attachment or content URI in export; user chooses provider and location |
+| 10 | Export cancel / provider write failure | no false success; partial-file caution if write fails |
+| 11 | Simulated camera / text commands | only synthetic metadata in simulator; capture asks again; unsupported adapter has no capabilities; shell command ignored |
+| 12 | Phone camera intent | user confirmation opens camera; cancel no data; returned thumbnail only memory; after restart reselect |
+| 13 | Permission denial or absent camera | fallback text/metadata unaffected; no forced permissions or automatic background activity |
+| 14 | Clear one project | confirmation; other project unaffected; original and exported files untouched |
+| 15 | Private file damaged / disk unavailable | original file not silently overwritten; save status truthful; export possible |
+| 16 | Check APK permissions, process/network on stable emulator | no INTERNET, CAMERA, MIC, Bluetooth, broad storage; no background recordings or transport; verify selected provider separately |
+| 17 | Pair real Ray-Ban Meta/DAT or supported XR (future) | explicit pairing and capability negotiation on actual device, foreground only, no unselected photo/audio, user review per export; don't pass this test until verified |
+
+## RU — перед установкой тестировать
+
+До выпуска: реальная сборка API35, проверка подписи SHA256 и manifest, Android emulator/телефон API26–35, открытие без очков, поворот/клавиатура, отмена picker и capture, чтение реального preview только по действию, изоляция проекта/очереди/экспорта, ошибка диска, права и отсутствующая камера. Затем отдельно официальное подключение конкретной модели очков с подтверждением пользователя и проверкой каждой поддерживаемой возможности. Не выдавать симулятор или debug build за готовую интеграцию. Перед использованием реальных данных сначала проверить на синтетических файлах.

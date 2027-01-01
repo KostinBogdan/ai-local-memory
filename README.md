@@ -167,6 +167,12 @@ interactive Windows task for the current user. They capture the selected path.
 Neither runs during setup. Scheduled backups accumulate until manually removed.
 Registration is untested. Check for existing registrations before use.
 
+## Android prototype / Android-прототип
+
+This branch is the native local-only Android 0.1.0-alpha companion. See [Android README (RU/EN)](android/README.md) and [test scope](android/TESTING.md). The debug APK is built using the standard GitHub-hosted runner and preinstalled Android SDK; successful compilation and actual device validation are separate. The wearable adapters are a simulator/interface only; no real Meta or Android XR connection, network or background capture.
+
+В этой ветке находится нативный локальный Android-компаньон 0.1.0-alpha. [Описание RU/EN](android/README.md), [проверки](android/TESTING.md). Debug APK собирается на стандартном runner GitHub с предустановленным SDK. Сборка и проверка на реальном устройстве — отдельные этапы. Подключение очков пока симулируется; нет реальной интеграции Meta/XR, сетевой передачи или фоновой записи.
+
 ## Current work / Текущая работа
 
 **English:** The [P0 preview](https://github.com/KostinBogdan/ai-local-memory/tree/p0-preview) development branch adds explicitly authorized local folder indexing with SHA-256, incremental extraction, logical source references and freshness status, and MCP hardening. Linux: 41 discovered and 3 integration tests passed. Windows: 40 discovered and 3 integration tests passed, one Unix FIFO test skipped; a real Hidden attribute check also passed. The v0.1.0 tag remains unchanged. This branch is not a production release: GUI integration, automatic sync, external accounts, per-agent ACL and actual OS settings are unfinished.

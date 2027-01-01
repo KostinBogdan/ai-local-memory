@@ -1,0 +1,40 @@
+name: KOSTCORE Android preview (debug)
+on:
+  push:
+    branches: [android-preview]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/android-preview'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          persist-credentials: false
+      - name: Choose preinstalled JDK 17
+        run: |
+          test -d "${JAVA_HOME_17_X64}"
+          echo "JAVA_HOME=${JAVA_HOME_17_X64}" >> "$GITHUB_ENV"
+          echo "${JAVA_HOME_17_X64}/bin" >> "$GITHUB_PATH"
+      - name: Pure Java state tests
+        run: bash android/scripts/test-core.sh
+      - name: Build offline-only debug APK from preinstalled tools
+        run: bash android/scripts/build-debug-ci.sh
+      - name: Upload verified debug APK and checks
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: kostcore-android-preview-debug
+          path: |
+            android/out/IKNOW-KOSTCORE-Android-0.1.0-alpha-debug.apk
+            android/out/SHA256SUMS
+            android/out/signature-check.txt
+            android/out/badging.txt
+            android/out/permissions.txt
+          if-no-files-found: error
+          retention-days: 7
