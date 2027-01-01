@@ -1,21 +1,28 @@
 # AI Local Memory
 
-When you switch chats or AI tools, you may have to explain yesterday's
-project decisions all over again. AI Local Memory helps developers and project
-leads save decisions and next steps in a local SQLite database. You choose
-where the database lives and which projects assistants can access through
-the Model Context Protocol (MCP).
+AI Local Memory gives developers and project leads a place to keep project
+knowledge outside any one chat. Your files stay on your computer. A local
+SQLite database stores notes, session summaries, revisions and searchable
+passages from documents you choose to index. Growing this collection uses
+local disk space and does not require a larger cloud storage plan.
 
-Version 0.1.0 saves notes and session summaries, keeps earlier revisions and
-searches notes and documents you index. It does not automatically import cloud
-chat history. The database and backups are unencrypted. A connected client may
-send retrieved text to its model provider.
+When you switch assistants or start a new chat, a client using the Model
+Context Protocol (MCP) can search a project you have enabled. It can then
+request a matching note or passage by ID. This lets you work with a collection
+larger than a single conversation without sending the whole collection to
+the model.
 
-**По-русски.** Когда вы переходите в новый чат или меняете ИИ-помощника,
-не нужно заново объяснять решения по проекту. Сохраните их в локальной базе
-и запросите через MCP в следующем чате. Вы выбираете папку и доступные проекты.
-История облачных чатов автоматически не переносится. База и резервные копии
-не зашифрованы.
+**Limits in v0.1.0.** The client must request saved information. Retrieval
+does not guarantee recall or extend the model's context window. Token limits,
+client restrictions and file indexing limits still apply. The server does
+not automatically import cloud chat history. The database and backups are
+unencrypted. A connected client may send retrieved text to its model provider.
+
+**По-русски.** AI Local Memory хранит знания о проекте на вашем компьютере,
+отдельно от чатов. Коллекцию можно пополнять без увеличения облачной квоты.
+Чтобы продолжить работу в новом чате, помощник через MCP может запросить
+нужную заметку или фрагмент документа из разрешённого проекта. Загружать
+всю коллекцию в чат не нужно. Лимиты модели и клиента сохраняются.
 
 ## Pick up where you left off
 
@@ -152,9 +159,12 @@ Registration is untested. Check for existing registrations before use.
 
 ## Roadmap
 
-Ideas for future work include testing the Windows setup scripts end to end,
-checking search quality with real local embedding models and making it easier
-to review project permissions.
+These are ideas for future work. None is available in v0.1.0.
+
+- Connect cloud storage accounts with the user's explicit authorization.
+- Provide a desktop launcher for starting the server and reviewing project access.
+- Let users schedule synchronization with selected sources.
+- Support voice input for notes and search queries.
 
 ## License
 
