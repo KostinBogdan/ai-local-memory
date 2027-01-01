@@ -1,4 +1,12 @@
-# AI Local Memory
+# IKNOW KOSTCORE
+
+**Memory at the core.** A local-first knowledge platform for people and AI agents.
+
+[AI Local Memory](#pick-up-where-you-left-off) is the existing open-source memory core. The IKNOW KOSTCORE platform builds on it: your own storage, selective context retrieval, and a single place to manage approved data sources across compatible AI clients.
+
+> **Project status:** The v0.1.0 memory core is implemented and tested as described below. The v0.2 interface is a standalone interactive design prototype using fictional data; it is not connected to the core, local files, cloud accounts or AI models. Future integrations are in the [development roadmap](ROADMAP.md).
+
+[Open the interactive design prototype file](IKNOW-KOSTCORE-v0.2-Demo.html), choose Download raw file on GitHub, and open the downloaded HTML locally in a browser to explore the two-panel interface. The demo makes no external network requests.
 
 AI Local Memory gives developers and project leads a place to keep project
 knowledge outside any one chat. Your files stay on your computer. A local
@@ -157,14 +165,11 @@ interactive Windows task for the current user. They capture the selected path.
 Neither runs during setup. Scheduled backups accumulate until manually removed.
 Registration is untested. Check for existing registrations before use.
 
-## Roadmap
+## Development direction
 
-These are ideas for future work. None is available in v0.1.0.
+The platform is designed around one practical workflow: ask a question, obtain a reference to the original source and its relevant passage, and continue the work in a compatible model. Planned capabilities include local indexing and incremental synchronization, opt-in cloud connectors, local offline model support, a two-panel desktop launcher, voice input, an audited agent access layer and optional PC automation. Features are not claimed as implemented until verified.
 
-- Connect cloud storage accounts with the user's explicit authorization.
-- Provide a desktop launcher for starting the server and reviewing project access.
-- Let users schedule synchronization with selected sources.
-- Support voice input for notes and search queries.
+See [ROADMAP.md](ROADMAP.md) for milestones, boundaries and acceptance tests.
 
 ## License
 
