@@ -47,6 +47,7 @@ struct WorkspaceView: View {
     @State private var sheet: SheetRoute?
     @State private var importer = false
     @State private var importTarget: UUID?
+    @State private var importingDesktopContext = false
     @State private var readingFile = false
     @State private var errorText: String?
     @State private var pendingCommand: VoiceCommand?
@@ -119,9 +120,18 @@ struct WorkspaceView: View {
                         }
                         Button {
                             importTarget = project.id
+                            importingDesktopContext = false
                             importer = true
                         } label: {
                             Label("Select file", systemImage: "doc.badge.plus")
+                        }
+                        .disabled(readingFile)
+                        Button {
+                            importTarget = project.id
+                            importingDesktopContext = true
+                            importer = true
+                        } label: {
+                            Label("Import desktop context", systemImage: "doc.text")
                         }
                         .disabled(readingFile)
                         Button { sheet = .command } label: {
@@ -149,7 +159,7 @@ struct WorkspaceView: View {
                 query = ""
             }
         }
-        .fileImporter(isPresented: $importer, allowedContentTypes: [.data],
+        .fileImporter(isPresented: $importer, allowedContentTypes: importingDesktopContext ? [.json] : [.data],
                       allowsMultipleSelection: false, onCompletion: handleSelection)
         .sheet(item: $sheet, onDismiss: runPendingCommand) { route in
             switch route {
@@ -214,6 +224,8 @@ struct WorkspaceView: View {
     private func handleSelection(_ result: Result<[URL], Error>) {
         guard let target = importTarget else { return }
         importTarget = nil
+        let desktop = importingDesktopContext
+        importingDesktopContext = false
         switch result {
         case .failure(let error):
             if (error as NSError).code != NSUserCancelledError {
@@ -230,7 +242,7 @@ struct WorkspaceView: View {
                     let preview = try await Task.detached(priority: .userInitiated) {
                         let granted = url.startAccessingSecurityScopedResource()
                         defer { if granted { url.stopAccessingSecurityScopedResource() } }
-                        return try DocumentImport.preview(file: url)
+                        return try desktop ? DesktopContextImport.preview(file: url) : DocumentImport.preview(file: url)
                     }.value
                     sheet = .imported(PendingImport(projectID: target, preview: preview))
                 } catch {
@@ -354,8 +366,14 @@ private struct NoteDetail: View {
                 Spacer()
             }
             if let source = saved.source {
-                Label("\(source.filename) · \(source.byteCount) bytes · \(source.kind == .textSnapshot ? "text snapshot" : "metadata only")",
+                Label("\(source.filename) · \(source.byteCount) bytes · \(source.kind == .desktopContext ? "desktop snapshot" : (source.kind == .textSnapshot ? "text snapshot" : "metadata only"))",
                       systemImage: "doc").font(.caption)
+                if let origin = source.desktopOrigin {
+                    Text("Untrusted desktop snapshot — freshness and permissions are not verified.")
+                        .font(.caption).foregroundStyle(.orange)
+                    Text(verbatim: "Original: \(origin.project) / \(origin.recordID) / version \(origin.version)")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Text("Original file is not synchronized. Edits change this local note only.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -396,10 +414,35 @@ private struct ImportSheet: View {
                 Section("Selected file") {
                     Text(preview.metadata.filename)
                     Text("\(preview.metadata.byteCount) bytes")
-                    Text(preview.metadata.kind == .textSnapshot ? "UTF-8 text snapshot" : "Metadata only; binary file is not retained")
+                    Text(preview.metadata.kind == .desktopContext ? "Desktop context snapshot" :
+                        (preview.metadata.kind == .textSnapshot ? "UTF-8 text snapshot" : "Metadata only; binary file is not retained"))
                 }
-                Section("Preview") { Text(preview.body).textSelection(.enabled) }
-                Text("Only this preview will be added to the local project. No file is sent.")
+                if let origin = preview.metadata.desktopOrigin {
+                    Section("Untrusted desktop snapshot") {
+                        Label("May be stale. Original access rights cannot be verified.", systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.orange)
+                        Text(verbatim: "Title: \(preview.title)")
+                        Text(verbatim: "Original project: \(origin.project)")
+                        Text(verbatim: "Record: \(origin.recordID) • \(origin.kind)")
+                        Text(verbatim: "Version: \(origin.version) • Updated: \(origin.updated)")
+                        Text(verbatim: origin.notice).font(.caption)
+                        Text("Source references are labels only. No link is opened.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        ForEach(origin.sources.indices, id: \.self) { i in
+                            let ref = origin.sources[i]
+                            VStack(alignment: .leading) {
+                                Text(verbatim: ref.relativePath ?? "(redacted or unavailable)")
+                                if let label = ref.label { Text(verbatim: "Label: \(label)") }
+                                if let source = ref.source { Text(verbatim: "Source: \(source)") }
+                                Text(verbatim: "Chunk \(ref.chunk), source version \(ref.sourceVersion.map { String($0) } ?? "unknown"), status: \(ref.status)")
+                            }.font(.caption)
+                        }
+                        if origin.sourcesTruncated { Text("Original reference list was truncated.") }
+                    }
+                }
+                Section("Preview") { Text(verbatim: preview.body).textSelection(.enabled) }
+                Text(preview.metadata.desktopOrigin == nil ? "Only this preview will be added to the local project. No file is sent." :
+                    "Add a new local copy with a new ID/version, not a live desktop record. Nothing is uploaded or merged.")
                     .font(.caption).foregroundStyle(.secondary)
                 if let error { Text(error).foregroundStyle(.red) }
             }

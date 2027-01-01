@@ -133,3 +133,36 @@ future work, not an implemented adapter.
 - [Swift official Debian 13 toolchain](https://www.swift.org/install/linux/debian/13/)
 - [Swift release signing keys](https://www.swift.org/keys/active/)
 - [Meta official DAT iOS repository](https://github.com/meta/meta-wearables-dat-ios)
+
+## Import a desktop context snapshot (interop candidate)
+
+On the desktop KOSTCORE launcher, select one record and export its
+`iknow-kostcore-context-v1` JSON bundle. Transfer the one file using a method
+you choose. On Apple, select the destination **local** project, then use
+**Import desktop context** (not the general Select file action). Choose one
+JSON file. The review shows the original title, project, record ID, kind,
+body, original version/update timestamp, notice, up to 16 logical source
+references, their last reported statuses and a truncated-list warning.
+
+The snapshot is **untrusted and possibly stale**, even if its notice says
+otherwise. This is not authenticated synchronization; original access rights
+and freshness cannot be checked offline. Source references are inert text;
+absolute paths, traversal, backslashes and URI-style references are rejected.
+Text and URLs in the body are not executed or opened. No permission grants,
+account data, hidden fields, original absolute paths, network or remote
+records are imported. Unknown extra fields are discarded.
+
+Cancel or malformed/unsupported input leaves the store unchanged. Confirm
+**Add locally** to create a new note with the original title/body in the
+explicitly selected local project, a new local UUID and version 1. The original
+project/ID/version are retained only as unverified provenance; edits do not
+update the desktop. Existing notes are not merged or overwritten. A snapshot
+has a 1 MiB JSON file limit, 240-character title, 16,000-character/64 KiB UTF-8
+body, limited scalar metadata and at most 16 source references. Unsupported
+schemas or oversized fields are refused, not silently truncated. Backward
+loading of local notes without desktop provenance remains supported.
+
+The prior source revision f54a619184c76cf4532d6e86d4e5ef4caaa54bc9 passed
+macOS-26/Xcode 26.6 CI (7 core tests, unsigned iOS Simulator/macOS builds).
+This new interchange patch has 11/11 portable Swift tests passing on Linux;
+the updated native SDK build and manual picker/preview test are still gates.

@@ -129,3 +129,126 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(VoiceCommand.parse("open https://example.invalid"), .unsupported)
     }
 }
+
+extension WorkspaceTests {
+    private func desktopFixture(kind: String = "document",
+                                recordOverrides: [String: Any] = [:],
+                                envelopeOverrides: [String: Any] = [:]) throws -> Data {
+        // Synthetic shape matching launcher_backend.make_bundle. No PC data.
+        var record: [String: Any] = [
+            "id": "0123456789abcdef0123456789abcdef", "project": "demo-desktop",
+            "kind": kind, "title": "Смета", "body": "Fixture body\nhttps://example.invalid",
+            "version": 4, "updated": "2027-01-01T00:00:00+00:00"
+        ]
+        if kind == "document" {
+            record["sources"] = [
+                ["source": ".kostcore/demo/plans/note.md", "label": "demo",
+                 "relative_path": "plans/note.md", "chunk": 1, "source_version": 2, "status": "unavailable"],
+                ["source": NSNull(), "label": NSNull(), "relative_path": NSNull(),
+                 "chunk": 2, "source_version": NSNull(), "status": "redacted"]
+            ]
+            record["sources_truncated"] = true
+        }
+        record.merge(recordOverrides) { _, rhs in rhs }
+        var envelope: [String: Any] = [
+            "format": "iknow-kostcore-context-v1", "notice": "Untrusted snapshot.",
+            "record": record
+        ]
+        envelope.merge(envelopeOverrides) { _, rhs in rhs }
+        return try JSONSerialization.data(withJSONObject: envelope)
+    }
+
+    func testDesktopContextPreviewAndExplicitLocalCopy() throws {
+        let directory = try tempDirectory()
+        let repo = LocalRepository(file: directory.appendingPathComponent("workspace.json"))
+        var state = Workspace()
+        let p = try state.addProject(name: "Local target")
+        let sameName = try state.addProject(name: "demo-desktop")
+        try repo.save(state)
+        let preview = try DesktopContextImport.preview(data: desktopFixture(), filename: "fixture.json")
+        let origin = try XCTUnwrap(preview.metadata.desktopOrigin)
+        XCTAssertEqual(preview.metadata.kind, .desktopContext)
+        XCTAssertEqual(origin.project, "demo-desktop")
+        XCTAssertEqual(origin.version, 4)
+        XCTAssertEqual(origin.sources[0].relativePath, "plans/note.md")
+        XCTAssertEqual(origin.sources[0].status, "unavailable")
+        XCTAssertNil(origin.sources[1].relativePath)
+        XCTAssertTrue(origin.sourcesTruncated)
+        XCTAssertEqual(try repo.load().notes.count, 0) // preview/cancel never writes
+        XCTAssertEqual(state.notes.count, 0)
+        let note = try state.addNote(projectID: p.id, title: preview.title,
+                                     body: preview.body, source: preview.metadata)
+        XCTAssertEqual(note.projectID, p.id)
+        XCTAssertEqual(note.version, 1)
+        XCTAssertTrue(state.search(projectID: sameName.id, query: "Fixture").isEmpty)
+        XCTAssertEqual(note.body, "Fixture body\nhttps://example.invalid")
+        XCTAssertNotEqual(note.id.uuidString.lowercased().replacingOccurrences(of: "-", with: ""), origin.recordID)
+        try repo.save(state)
+        XCTAssertEqual(try repo.load(), state)
+        let context = try state.context(projectID: p.id, noteID: note.id).text
+        XCTAssertTrue(context.contains("Untrusted desktop snapshot"))
+        XCTAssertTrue(context.contains("plans/note.md"))
+        XCTAssertTrue(context.contains("status unavailable"))
+        XCTAssertTrue(context.contains("Original reference list was truncated."))
+        let updated = try state.updateNote(projectID: p.id, noteID: note.id, expectedVersion: 1,
+                                           title: note.title, body: "edited local copy")
+        XCTAssertEqual(updated.source?.desktopOrigin, origin)
+    }
+
+    func testDesktopContextNotesAndRejectedMalformedEnvelope() throws {
+        let valid = try DesktopContextImport.preview(data: desktopFixture(kind: "working"), filename: "note.json")
+        XCTAssertEqual(valid.metadata.desktopOrigin?.sources, [])
+        for overrides: [String: Any] in [
+            ["id": "not-a-desktop-id"], ["project": "../outside"], ["project": "demo\n"],
+            ["kind": "admin"], ["version": -1], ["version": "4"], ["version": true],
+            ["title": "x\ny"], ["body": ""], ["body": String(repeating: "x", count: 16_001)],
+            ["updated": NSNull()], ["sources": Array(repeating: ["chunk": 1, "status": "indexed"], count: 17)],
+            ["sources": [["chunk": 0, "status": "indexed"]]],
+            ["sources": [["chunk": 1, "status": "indexed", "source_version": 0]]],
+            ["sources": [["chunk": 1, "status": "indexed", "relative_path": "../outside.txt"]]],
+            ["sources": [["chunk": 1, "status": "indexed", "source": "https://example.invalid"]]],
+            ["sources": [["chunk": 1, "status": "indexed", "source": "C:\\private.txt"]]],
+            ["sources": [["chunk": 1, "status": "indexed", "source": "/private/file"]]]
+        ] {
+            XCTAssertThrowsError(try DesktopContextImport.preview(
+                data: desktopFixture(recordOverrides: overrides), filename: "bad.json"), "accepted \(overrides.keys)")
+        }
+        for overrides: [String: Any] in [
+            ["format": "wrong"], ["record": []], ["record": NSNull()],
+            ["notice": String(repeating: "x", count: 513)]
+        ] {
+            XCTAssertThrowsError(try DesktopContextImport.preview(
+                data: desktopFixture(envelopeOverrides: overrides), filename: "bad.json"))
+        }
+        XCTAssertThrowsError(try DesktopContextImport.preview(data: Data("{broken".utf8), filename: "bad.json"))
+        XCTAssertThrowsError(try DesktopContextImport.preview(
+            data: Data(repeating: 65, count: DesktopContextImport.maxBytes + 1), filename: "large.json"))
+    }
+
+    func testDesktopContextPickerAndNoImplicitJSONConversion() throws {
+        let directory = try tempDirectory()
+        let file = directory.appendingPathComponent("context.JSON")
+        try desktopFixture().write(to: file)
+        XCTAssertEqual(try DesktopContextImport.preview(file: file).metadata.kind, .desktopContext)
+        XCTAssertEqual(try DocumentImport.preview(file: file).metadata.kind, .metadataOnly)
+        let link = directory.appendingPathComponent("link.json")
+        do { try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file) }
+        catch { throw XCTSkip("Symlink creation unavailable") }
+        XCTAssertThrowsError(try DesktopContextImport.preview(file: link))
+        let malformed = directory.appendingPathComponent("malformed.json")
+        try Data("{}".utf8).write(to: malformed)
+        XCTAssertThrowsError(try DesktopContextImport.preview(file: malformed))
+        XCTAssertThrowsError(try DesktopContextImport.preview(file: directory))
+    }
+
+    func testDesktopContextMetadataInvariantAndLegacyStore() throws {
+        XCTAssertThrowsError(try SourceMetadata(filename: "x.json", byteCount: 1, kind: .desktopContext))
+        let preview = try DesktopContextImport.preview(data: desktopFixture(), filename: "x.json")
+        XCTAssertThrowsError(try SourceMetadata(filename: "x.json", byteCount: 1,
+            kind: .metadataOnly, desktopOrigin: preview.metadata.desktopOrigin))
+        let old = Data("""
+            {"filename":"legacy.txt","byteCount":12,"kind":"textSnapshot","importedAt":0}
+            """.utf8)
+        XCTAssertNil(try JSONDecoder().decode(SourceMetadata.self, from: old).desktopOrigin)
+    }
+}

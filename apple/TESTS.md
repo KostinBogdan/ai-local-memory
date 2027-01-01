@@ -75,3 +75,26 @@ project/scheme/entitlements и CI проверена статически. На�
 iOS Simulator/macOS, реальные экраны, системный выбор файлов, подписанный
 sandbox и запуск на устройстве ещё не подтверждены. CI подготовлен, не
 запускался. Ручной список проверок выше обязателен перед выпуском.
+
+## Desktop context interop regression (new patch)
+
+Base Apple branch revision f54a619184c76cf4532d6e86d4e5ef4caaa54bc9 passed
+native CI (macOS-26, Xcode 26.6, 7 tests, unsigned iOS simulator/macOS builds)
+before this patch. New portable suite: **11/11 XCTest passed** with Swift
+6.4.4 Debian 13. Four new tests:
+
+| Test | Boundary |
+| --- | --- |
+| testDesktopContextPreviewAndExplicitLocalCopy | Synthetic matching DTO; preview does not write; selected local project, independent UUID/version, no merge; persisted original metadata, stale label, local edit only |
+| testDesktopContextNotesAndRejectedMalformedEnvelope | Optional document references for non-document records, malformed/wrong schema, invalid scalar types/version/project, missing/oversized text, 17 refs, invalid path/URL, 1 MiB size cap |
+| testDesktopContextPickerAndNoImplicitJSONConversion | Explicit JSON mode only; regular one selected JSON; generic picker still metadata-only; malformed file/directory/symlink denied |
+| testDesktopContextMetadataInvariantAndLegacyStore | Origin must match import kind; old source metadata without new optional field remains readable |
+
+Remaining gates for this new patch: same existing Apple CI workflow must pass
+again; iPhone/iPad and Mac manual picker with a synthetic exported JSON,
+inspect all references, cancel then reopen (nothing added), import to chosen
+project despite a same-name desktop slug, check independent UUID/version and
+no network request; malformed/oversize JSON must show a failure with no new
+note. Verify the import button is reachable in compact mode and that note
+detail/context keep the stale provenance warning. Real Apple UI/signed
+sandbox has not been exercised for this patch.
