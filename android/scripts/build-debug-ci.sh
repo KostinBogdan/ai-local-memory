@@ -20,7 +20,7 @@ sed 's/<manifest xmlns:android=/<manifest package="com.iknow.kostcore" xmlns:and
 "$BT/aapt2" link -I "$ANDROID" --manifest "$WORK/AndroidManifest.xml" --java "$WORK/generated" --min-sdk-version 26 --target-sdk-version 35 --version-code 1 --version-name '0.1.0-alpha' -o "$WORK/base.apk" "$WORK/res.zip"
 mapfile -t SOURCES < <(find "$ROOT/app/src/main/java" "$WORK/generated" -name '*.java' -print | sort)
 # Java 8 bytecode against Android public API; D8 desugars lambdas for min SDK 26.
-javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$ANDROID" -d "$WORK/classes" "${SOURCES[@]}"
+javac --release 8 -encoding UTF-8 -classpath "$ANDROID" -d "$WORK/classes" "${SOURCES[@]}"
 jar cf "$WORK/classes.jar" -C "$WORK/classes" .
 "$BT/d8" --min-api 26 --lib "$ANDROID" --output "$WORK/dex" "$WORK/classes.jar"
 cp "$WORK/base.apk" "$WORK/unsigned.apk"
