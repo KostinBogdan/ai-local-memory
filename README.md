@@ -1,10 +1,37 @@
-# Local memory for MCP
+# AI Local Memory
 
-Development snapshot licensed under the [MIT License](LICENSE).
-Copyright (c) 2027 Bogdan Kostin.
+When you switch chats or AI tools, you may have to explain yesterday's
+project decisions all over again. AI Local Memory helps developers and project
+leads save decisions and next steps in a local SQLite database. You choose
+where the database lives and which projects assistants can access through
+the Model Context Protocol (MCP).
 
-Keep project notes in SQLite, search by prefix with FTS5, recover old revisions
-and share selected projects with a local MCP client over stdio.
+Version 0.1.0 saves notes and session summaries, keeps earlier revisions and
+searches notes and documents you index. It does not automatically import cloud
+chat history. The database and backups are unencrypted. A connected client may
+send retrieved text to its model provider.
+
+**По-русски.** Когда вы переходите в новый чат или меняете ИИ-помощника,
+не нужно заново объяснять решения по проекту. Сохраните их в локальной базе
+и запросите через MCP в следующем чате. Вы выбираете папку и доступные проекты.
+История облачных чатов автоматически не переносится. База и резервные копии
+не зашифрованы.
+
+## Pick up where you left off
+
+After the setup below, try this example with the fictional `demo` project.
+
+1. In one chat, ask your assistant to save a design decision using `memory_save`.
+
+   ```json
+   {"project":"demo","kind":"project","title":"Buttons","body":"Use violet for primary buttons. Check contrast on white next."}
+   ```
+
+2. In a new chat, connect an MCP client to the same data directory and ask,
+   “What did we decide about buttons in `demo`, and what should I check next?”
+   The assistant can call `project_context` with `{"project":"demo","query":"buttons"}`.
+3. The recent notes include the violet button decision and the contrast check.
+   To find an older note, use `memory_search` and pass its ID to `memory_read`.
 
 ## Start in PowerShell
 
@@ -44,11 +71,9 @@ a tool result with isError set to true. If the local settings file is malformed,
 startup fails with a generic message on stderr. Check AI_MEMORY_HOME, JSON syntax,
 project lists and storage permissions locally.
 
-After initialization try memory_save with
-{"project":"demo","kind":"working","title":"Palette","body":"Try violet"}.
-Use memory_search and memory_read to retrieve it. Supply expected_version to
-memory_update. project_context returns recent notes and related IDs.
-session_summary stores an episode. memory_status reports counts for a project.
+Use the example above after initialization. Supply `expected_version` to
+`memory_update`. Use `session_summary` to save a recap and `memory_status`
+to check record counts for a project.
 
 ## Operator controls
 
@@ -89,7 +114,7 @@ versions reproduce the reviewed combination. Transitive dependencies are not loc
     & $py -m pip check
     & $py -B -m unittest -v integration
 
-Verified on Windows x64 with Python 3.14.5 and SQLite 3.50.4 with FTS5.
+Manual setup was verified on Windows x64 with Python 3.14.5 and SQLite 3.50.4 with FTS5.
 All 11 core tests and 3 integration tests passed. pip check found no broken
 requirements. Integration covers two Python MCP SDK sessions over stdio,
 DOCX and PDF extraction. A separate manual check across three server launches
@@ -124,3 +149,13 @@ Only after configuring AI_MEMORY_HOME, optionally run .\Register-Codex.ps1 or
 interactive Windows task for the current user. They capture the selected path.
 Neither runs during setup. Scheduled backups accumulate until manually removed.
 Registration is untested. Check for existing registrations before use.
+
+## Roadmap
+
+Ideas for future work include testing the Windows setup scripts end to end,
+checking search quality with real local embedding models and making it easier
+to review project permissions.
+
+## License
+
+[MIT License](LICENSE). Copyright (c) 2027 Bogdan Kostin.
