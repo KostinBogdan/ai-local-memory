@@ -1,0 +1,2 @@
+# Optional PDF extraction only
+pypdf==6.21.4

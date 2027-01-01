@@ -1,0 +1,126 @@
+# Local memory for MCP
+
+Development snapshot licensed under the [MIT License](LICENSE).
+Copyright (c) 2027 Bogdan Kostin.
+
+Keep project notes in SQLite, search by prefix with FTS5, recover old revisions
+and share selected projects with a local MCP client over stdio.
+
+## Start in PowerShell
+
+Use Python 3.14 with SQLite FTS5. Run from this directory. The core needs no pip packages.
+Choose a fresh private data directory outside the checkout. Never point this demo at an existing store.
+
+    python -m venv .venv
+    $py = (Resolve-Path .\.venv\Scripts\python.exe).Path
+    $env:AI_MEMORY_HOME = Join-Path $HOME ("memory-demo-" + [guid]::NewGuid())
+    $env:AI_MEMORY_HOME
+    & $py memory_cli.py init
+    & $py memory_cli.py allow-mcp demo --confirm-model-access
+    Set-Content -Encoding utf8 -Path "$env:AI_MEMORY_HOME\Documents\seed.txt" -Value "Violet sample"
+    & $py memory_cli.py index demo seed.txt
+    & $py memory_cli.py search demo violet
+
+Save the printed path for later sessions. AI_MEMORY_HOME is required and must be absolute.
+To configure a stdio client, substitute the full paths printed by these commands
+into its command, argument and environment fields.
+
+    $py
+    (Resolve-Path .\server.py).Path
+    $env:AI_MEMORY_HOME
+
+Example client configuration with fictional paths
+
+    {"mcpServers":{"notes":{"command":"D:/example/code/.venv/Scripts/python.exe",
+      "args":["D:/example/code/server.py"],"env":{"AI_MEMORY_HOME":"D:/example/data"}}}}
+
+The server reads newline-delimited JSON-RPC on stdin. The client sends
+[initialize](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)
+with protocolVersion, a capabilities object and clientInfo containing name and version.
+After a successful response it sends notifications/initialized. Invalid required
+initialization fields and unknown [tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
+return JSON-RPC error -32602. A denied project operation on a known tool returns
+a tool result with isError set to true. If the local settings file is malformed,
+startup fails with a generic message on stderr. Check AI_MEMORY_HOME, JSON syntax,
+project lists and storage permissions locally.
+
+After initialization try memory_save with
+{"project":"demo","kind":"working","title":"Palette","body":"Try violet"}.
+Use memory_search and memory_read to retrieve it. Supply expected_version to
+memory_update. project_context returns recent notes and related IDs.
+session_summary stores an episode. memory_status reports counts for a project.
+
+## Operator controls
+
+    & $py memory_cli.py backup
+    & $py memory_cli.py unindex demo seed.txt
+    & $py memory_cli.py deny-mcp demo
+    & $py memory_cli.py --help
+
+Backup copies the entire database to Backups, excluding settings and source files.
+The local CLI has full access. MCP defaults to no projects. An allowed client can
+read and modify notes and read indexed text. Client or model providers may receive it.
+Use separate data roots for separate trust boundaries. Treat stored text as untrusted.
+Only grant --allow-archive with allow-mcp if needed. memory_delete requires confirmed=true,
+a client assertion, and only archives. Revisions and backups persist in plaintext.
+Avoid secrets even with the heuristic filter. Protect the entire directory with OS permissions.
+
+Config/settings.json is created by allow-mcp. The CLI manages mcp_allowed_projects and
+mcp_archive_projects as lists of lowercase slugs. Edit only with writers stopped.
+Optional embedding_model defaults to empty (off). Setting it sends text and queries to
+embedding_backend ollama (loopback port 11434) or llama_local (11437).
+Restart the server and run memory_cli.py reembed demo after changing models.
+Without vectors search falls back to FTS. Use trusted documents only.
+TXT, CSV and Markdown use UTF-8. DOCX uses standard library XML.
+For optional PDF extraction run '& $py -m pip install -r requirements.txt' in PowerShell.
+The optional pypdf pin is BSD-3-Clause. No dependency is bundled.
+
+## Verification
+
+Run from the source folder. Tests use temporary stores and synthetic data.
+The standard library suite needs no extra packages.
+
+    & $py -B -m unittest discover -v
+
+For the integration suite, use a disposable development venv. These direct
+versions reproduce the reviewed combination. Transitive dependencies are not locked.
+
+    & $py -m pip install -r requirements-test.txt "mcp==1.30.0" "python-docx==1.2.0" "pypdf==6.21.4"
+    & $py -m pip check
+    & $py -B -m unittest -v integration
+
+Verified on Windows x64 with Python 3.14.5 and SQLite 3.50.4 with FTS5.
+All 11 core tests and 3 integration tests passed. pip check found no broken
+requirements. Integration covers two Python MCP SDK sessions over stdio,
+DOCX and PDF extraction. A separate manual check across three server launches
+verified project isolation and live access revocation with MCP 2025-11-25.
+
+| Direct package | Tested version | Use | Package license |
+| --- | --- | --- | --- |
+| mcp | 1.30.0 | Integration client only | MIT |
+| python-docx | 1.2.0 | Integration fixture only | MIT |
+| pypdf | 6.21.4 | Optional PDF import and integration tests | BSD-3-Clause |
+
+These licenses apply to the dependencies. Review provenance and notices before
+distribution. The ignore file uses an allowlist. Add new public filenames deliberately.
+
+Real embedding models remain untested. The vector test uses a stub.
+No other platform, specific desktop client or full protocol conformance is claimed.
+
+## Optional Windows helpers (review before running)
+
+Only the syntax of the three helper scripts was checked. Windows execution policy
+blocked the installer on the review machine. Neither registration script was run.
+Use the manual Python setup above if scripts are restricted.
+
+From the source folder run .\Install.ps1 -Destination D:\example\code to create a
+new runtime directory and venv. Change into that directory and skip the venv creation
+step above. Run tests from source. CLI --home ABSOLUTE_PATH before a subcommand
+overrides AI_MEMORY_HOME. CLI output can contain private text and file paths.
+Neither SQLite nor backups use application-level encryption.
+
+Only after configuring AI_MEMORY_HOME, optionally run .\Register-Codex.ps1 or
+.\Register-Backup.ps1 -At 19:00. These change the Codex registry or create a daily
+interactive Windows task for the current user. They capture the selected path.
+Neither runs during setup. Scheduled backups accumulate until manually removed.
+Registration is untested. Check for existing registrations before use.

@@ -1,0 +1,16 @@
+*
+!/.gitignore
+!/README.md
+!/LICENSE
+!/requirements.txt
+!/memory_cli.py
+!/server.py
+!/store.py
+!/test_release.py
+!/test_windows.py
+!/test_store.py
+!/integration.py
+!/requirements-test.txt
+!/Install.ps1
+!/Register-Codex.ps1
+!/Register-Backup.ps1
