@@ -5,8 +5,8 @@ import java.util.*;
 
 /** Portable, dependency-free state machine. Holds text, synthetic context and attachment metadata only. */
 public final class LocalWorkspace {
-    public static final int MAX_TEXT = 3000, MAX_ATTACH = 5, MAX_QUEUE = 20;
-    private static final int MAGIC = 0x4B435231, MAX_STATE_BYTES = 2_000_000;
+    public static final int MAX_TEXT = 3000, MAX_ATTACH = 5, MAX_QUEUE = 20, MAX_IMPORTS = 5;
+    private static final int MAGIC_V1 = 0x4B435231, MAGIC_V2 = 0x4B435232, MAX_STATE_BYTES = 2_000_000;
     public enum Project { MAYAK("Маяк"), ATLAS("Атлас"); public final String title; Project(String t){title=t;} }
     public enum Origin { PICKER, PHONE_THUMBNAIL, SIMULATOR }
     public static final class Attachment {
@@ -54,9 +54,10 @@ public final class LocalWorkspace {
     }
     private final EnumMap<Project,Draft> drafts=new EnumMap<>(Project.class);
     private final EnumMap<Project,ArrayList<Packet>> queues=new EnumMap<>(Project.class);
+    private final EnumMap<Project,ArrayList<ContextBundle>> imports=new EnumMap<>(Project.class);
     private Project active=Project.MAYAK;
     private long nextId=1;
-    public LocalWorkspace(){for(Project p:Project.values()){drafts.put(p,new Draft());queues.put(p,new ArrayList<>());}}
+    public LocalWorkspace(){for(Project p:Project.values()){drafts.put(p,new Draft());queues.put(p,new ArrayList<>());imports.put(p,new ArrayList<>());}}
     public Project active(){return active;} public Draft current(){return drafts.get(active);}
     public void selectProject(Project p){active=Objects.requireNonNull(p);}
     public List<Source> sources(Project p){
@@ -119,8 +120,20 @@ public final class LocalWorkspace {
     }
     public List<Packet> queue(){return Collections.unmodifiableList(new ArrayList<>(queues.get(active)));}
     public boolean removeQueue(int i){ArrayList<Packet> q=queues.get(active);if(i<0||i>=q.size())return false;q.remove(i);return true;}
+    public List<ContextBundle> imported(){return Collections.unmodifiableList(new ArrayList<>(imports.get(active)));}
+    /** Explicit destination, never inferred from untrusted originProject. Does not alter draft or send queue. */
+    public void confirmImport(ContextBundle snapshot,Project chosenTarget){
+        if(snapshot==null||chosenTarget==null)throw new IllegalArgumentException("Выберите пакет и локальный проект");
+        ArrayList<ContextBundle> list=imports.get(chosenTarget);
+        if(list.stream().anyMatch(x->x.identity().equals(snapshot.identity())))throw new IllegalStateException("Эта исходная запись и версия уже импортированы; существующая копия не изменена");
+        if(list.size()>=MAX_IMPORTS)throw new IllegalStateException("Локальная очередь снимков заполнена; удалите одну копию");
+        list.add(snapshot);
+        // Ensure the exact private store can be persisted; roll back this mutation if over its global limit.
+        try{encode();}catch(IOException e){list.remove(list.size()-1);throw new IllegalStateException("Общий лимит локального хранилища; снимок не сохранён");}
+    }
+    public boolean removeImported(int i){ArrayList<ContextBundle> list=imports.get(active);if(i<0||i>=list.size())return false;list.remove(i);return true;}
     public void clearProject(){
-        Draft d=current();d.text="";d.chosen.clear();d.attachments.clear();d.linksOnly=false;d.revision++;queues.get(active).clear();
+        Draft d=current();d.text="";d.chosen.clear();d.attachments.clear();d.linksOnly=false;d.revision++;queues.get(active).clear();imports.get(active).clear();
     }
     private static void writeAttachment(DataOutputStream o,Attachment a)throws IOException{o.writeLong(a.id);o.writeUTF(a.name);o.writeUTF(a.mime);o.writeLong(a.bytes);o.writeInt(a.origin.ordinal());}
     private static Attachment readAttachment(DataInputStream i)throws IOException{
@@ -150,11 +163,16 @@ public final class LocalWorkspace {
     public byte[] encode()throws IOException{
         ByteArrayOutputStream b=new ByteArrayOutputStream();
         try(DataOutputStream o=new DataOutputStream(b)){
-            o.writeInt(MAGIC);o.writeInt(active.ordinal());o.writeLong(nextId);
+            o.writeInt(MAGIC_V2);o.writeInt(active.ordinal());o.writeLong(nextId);
             for(Project p:Project.values()){
                 Draft d=drafts.get(p);o.writeLong(d.revision);o.writeUTF(d.text);o.writeBoolean(d.linksOnly);writeAttachments(o,d.attachments);
                 o.writeInt(d.chosen.size());for(String s:d.chosen)o.writeUTF(s);
                 List<Packet> q=queues.get(p);o.writeInt(q.size());for(Packet r:q)writePacket(o,r);
+            }
+            // Append imports without changing the prior per-project layout; V1 stores remain readable.
+            for(Project p:Project.values()){
+                List<ContextBundle> list=imports.get(p);o.writeInt(list.size());
+                for(ContextBundle snapshot:list){byte[] raw=snapshot.bytes();o.writeInt(raw.length);o.write(raw);}
             }
         }
         if(b.size()>MAX_STATE_BYTES)throw new IOException("state too large");
@@ -164,7 +182,7 @@ public final class LocalWorkspace {
         if(bytes==null||bytes.length>MAX_STATE_BYTES)throw new IOException("invalid state size");
         LocalWorkspace w=new LocalWorkspace();
         try(DataInputStream i=new DataInputStream(new ByteArrayInputStream(bytes))){
-            if(i.readInt()!=MAGIC)throw new IOException("state version");
+            int magic=i.readInt();if(magic!=MAGIC_V1&&magic!=MAGIC_V2)throw new IOException("state version");
             int p=i.readInt();if(p<0||p>=Project.values().length)throw new IOException("project");
             w.active=Project.values()[p];w.nextId=i.readLong();if(w.nextId<=0)throw new IOException("invalid id");
             HashSet<Long> ids=new HashSet<>();long maxId=0;
@@ -175,6 +193,15 @@ public final class LocalWorkspace {
                 int q=count(i,MAX_QUEUE);for(int j=0;j<q;j++)w.queues.get(project).add(w.readPacket(i,project));
                 ArrayList<Attachment> all=new ArrayList<>(d.attachments);for(Packet item:w.queues.get(project))all.addAll(item.attachments);
                 for(Attachment a:all){if(!ids.add(a.id))throw new IOException("duplicate id");maxId=Math.max(a.id,maxId);}
+            }
+            if(magic==MAGIC_V2)for(Project project:Project.values()){
+                int n=count(i,MAX_IMPORTS);HashSet<String> seen=new HashSet<>();
+                for(int j=0;j<n;j++){
+                    int len=count(i,ContextBundle.MAX_BYTES);byte[] raw=new byte[len];i.readFully(raw);
+                    ContextBundle bundle=ContextBundle.parse(raw);
+                    if(!seen.add(bundle.identity()))throw new IOException("duplicate desktop snapshot");
+                    w.imports.get(project).add(bundle);
+                }
             }
             if(i.read()!=-1||w.nextId<=maxId)throw new IOException("invalid trailing data or next id");
         }

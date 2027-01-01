@@ -2,9 +2,9 @@
 
 ## Verified on current cloud executor
 
-- `bash scripts/test-core.sh`: 37/37 dependency-free state machine checks. OpenJDK runtime 21, built-in compiler module (no CLI javac/ct.sym); JDK17 CI will use --release 17.
+- `bash scripts/test-core.sh`: 79/79 dependency-free state machine and desktop import checks. OpenJDK runtime 21, built-in compiler module (no CLI javac/ct.sym); JDK17 CI will use --release 17.
 - `bash scripts/verify-source.sh`: Java grammar parse (including Activity), XML parse, manifest no requested permissions, backup disabled, no background components, explicit intents, shell syntax.
-- SDK preflight fails without installed Android toolchain; no generated APK, no signature, no emulator or hardware tests. CI artifact is only after successful full compilation and signing.
+- SDK preflight fails on this executor without Android toolchain. Initial Android APK succeeded in official CI; this import increment has no new SDK compilation, signature, emulator or hardware tests yet. CI artifact is only after successful full compilation and signing.
 
 ## Manual emulator / real Android phone tests (pending)
 
@@ -31,3 +31,19 @@
 ## RU — перед установкой тестировать
 
 До выпуска: реальная сборка API35, проверка подписи SHA256 и manifest, Android emulator/телефон API26–35, открытие без очков, поворот/клавиатура, отмена picker и capture, чтение реального preview только по действию, изоляция проекта/очереди/экспорта, ошибка диска, права и отсутствующая камера. Затем отдельно официальное подключение конкретной модели очков с подтверждением пользователя и проверкой каждой поддерживаемой возможности. Не выдавать симулятор или debug build за готовую интеграцию. Перед использованием реальных данных сначала проверить на синтетических файлах.
+
+## Desktop import compatibility checks / Импорт снимка ПК
+
+The positive JSON fixture in CoreTest comes from the actual desktop make_bundle function with synthetic data (v1 schema), including manual, indexed, unavailable and redacted source references. Actual app V1 binary state was generated from the exact previous LocalWorkspace source, then read by the updated V2 model. Portable tests validate full text and provenance, path restrictions, strict schema/UTF-8/depth, duplicate keys, invalid data rejection, explicit local destination, source/queue isolation, duplicate record/version handling, queue cap, deletion and V1→V2 migration.
+
+Remaining device acceptance:
+
+1. Tap Snapshots from PC, cancel picker; no state mutation.
+2. Select one synthetic v1 desktop JSON locally; check full preview, title, source status/date/version. Embedded URL in body must not navigate. Confirmation disabled until a local project is chosen.
+3. Choose a different local destination deliberately, save, then verify both projects; previous draft and send queue untouched. Restart and verify local snapshot remains with unverified label.
+4. Try malformed UTF-8/JSON, duplicate unknown keys, 128 KiB + 1 byte, path traversal/absolute path. No import and no leak in error text.
+5. Rotate or switch project during selection/reading; confirm stale interaction is safely discarded or requires new explicit selection. On cancellation or permission error no unintended import.
+6. Reimport same origin/version; old copy unchanged. Delete one snapshot through confirmation. Source files remain unchanged.
+7. Upgrade previous signed APK while preserving data using the same developer key on a test phone; old v1 draft/queue preserved. Note ephemeral CI debug key changes and generally cannot update in place. Do not lose real data during reinstall.
+
+RU: до заявленной совместимости с ПК необходимо собрать эту ревизию APK и выполнить описанные проверки на тестовом Android. Импорт работает только с одним выбранным JSON и создаёт неподтверждённую локальную копию; URL/команды не исполняются. Тестировать первоначально на синтетических данных. Доступ к очкам, облакам и компьютеру не предоставляется.

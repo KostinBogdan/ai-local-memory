@@ -27,7 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 public final class MainActivity extends Activity {
-    private static final int PICK=20,CAPTURE=21,EXPORT=22;
+    private static final int PICK=20,CAPTURE=21,EXPORT=22,IMPORT_CONTEXT=23;
     private static final int BLUE=Color.rgb(48,86,220),INK=Color.rgb(23,36,60),MUTED=Color.rgb(96,113,139),BG=Color.rgb(244,246,251);
     private LocalWorkspace state;
     private AtomicFile storage;
@@ -40,7 +40,7 @@ public final class MainActivity extends Activity {
     private final Map<Long,Bitmap> thumbnails=new HashMap<>();
     private WearableAdapter wearable;
     private String lastCommand="",status="",savedAdapterId="phone";
-    private boolean persistenceDisabled=false;
+    private boolean persistenceDisabled=false,importBusy=false;
 
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
@@ -119,7 +119,7 @@ public final class MainActivity extends Activity {
         primary=column();primary.setPadding(dp(12),dp(4),dp(12),dp(10));
         secondary=column();secondary.setPadding(dp(12),dp(4),dp(12),dp(10));
         buildComposer(primary);
-        buildContext(secondary);buildWearable(secondary);buildQueue(secondary);buildPrivacy(secondary);
+        buildContext(secondary);buildImports(secondary);buildWearable(secondary);buildQueue(secondary);buildPrivacy(secondary);
         if(wide){
             LinearLayout panes=row();panes.setGravity(Gravity.TOP);
             panes.addView(scroll(primary),new LinearLayout.LayoutParams(0,-1,1.15f));
@@ -164,6 +164,92 @@ public final class MainActivity extends Activity {
         CheckBox links=new CheckBox(this);links.setText("Только ссылки (не включать фрагменты)");links.setChecked(state.current().linksOnly());
         links.setOnCheckedChangeListener((v,on)->{state.setLinksOnly(on);save();});add(c,links);
         add(c,text("Источники — вымышленные примеры. Связи с PC-хранилищем пока нет.",12,MUTED,false));
+    }
+    private void buildImports(LinearLayout parent){
+        LinearLayout c=card(parent,"Снимки с ПК","JSON v1 · локальные неподтверждённые копии; не добавляются в доверенные источники или очередь отправки.");
+        Button pick=btn(importBusy?"Чтение выбранного файла…":"＋ Импорт снимка JSON с ПК",true,()->chooseContextFile());
+        pick.setEnabled(!importBusy);add(c,pick);gap(c,6);
+        List<ContextBundle> items=state.imported();
+        add(c,text(items.size()+"/"+LocalWorkspace.MAX_IMPORTS+" снимков в проекте «"+state.active().title+"»",12,MUTED,false));
+        for(int i=0;i<items.size();i++){
+            final int idx=i;ContextBundle bundle=items.get(i);
+            add(c,text(bundle.title,15,INK,true));
+            add(c,text("ПК: "+bundle.originProject+" · v"+bundle.version+" · не проверен",12,MUTED,false));
+            two(c,"Просмотр",()->viewImported(bundle),"Удалить",()->{
+                final LocalWorkspace.Project target=state.active();
+                new AlertDialog.Builder(this).setTitle("Удалить локальный снимок?")
+                    .setMessage("Только эта копия в проекте «"+target.title+"». Исходный JSON и память ПК не меняются.")
+                    .setNegativeButton("Отмена",null).setPositiveButton("Удалить",(dialog,which)->{
+                        List<ContextBundle> now=state.imported();
+                        if(state.active()==target&&idx<now.size()&&now.get(idx)==bundle){state.removeImported(idx);save();render();}
+                    }).show();
+            });
+        }
+        add(c,text("Вставка URL и команд из импортированного текста не выполняется. Импорт не разрешает доступ к папкам, очкам, GPT или MCP.",12,MUTED,false));
+    }
+    private void chooseContextFile(){
+        if(importBusy)return;
+        hideKeyboard();
+        new AlertDialog.Builder(this).setTitle("Открыть один desktop JSON")
+            .setMessage("Выберите локальный файл экспорта KOSTCORE с ПК. Будет прочитано не более 128 КиБ. Содержимое покажем до копирования. Системный провайдер может быть облачным — выбирайте местный файл.")
+            .setNegativeButton("Отмена",null).setPositiveButton("Выбрать файл",(dialog,which)->{
+                Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/json","text/plain","application/octet-stream"});
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                pendingProject=state.active();pendingRequest=IMPORT_CONTEXT;
+                try{startActivityForResult(i,IMPORT_CONTEXT);}
+                catch(ActivityNotFoundException e){clearPending();error("Системный выбор JSON недоступен");}
+            }).show();
+    }
+    private void readContextFile(Uri uri,LocalWorkspace.Project requestedIn){
+        if(importBusy){setStatus("Предыдущий импорт ещё проверяется");return;}
+        importBusy=true;setStatus("Читаем и проверяем выбранный локальный пакет…");render();
+        new Thread(()->{
+            ContextBundle parsed=null;
+            try(InputStream input=getContentResolver().openInputStream(uri)){parsed=ContextBundle.read(input);}
+            catch(IOException|RuntimeException ignored){}
+            final ContextBundle result=parsed;
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed())return;
+                importBusy=false;
+                if(state.active()!=requestedIn){setStatus("Проект изменился во время чтения. Выберите пакет заново.");render();return;}
+                if(result==null){error("Пакет отклонён: нужен корректный UTF-8 KOSTCORE JSON v1 до 128 КиБ с логическими относительными источниками. Ничего не сохранено.");render();return;}
+                setStatus("Пакет проверен по формату; данные из ПК не подтверждены");render();previewImport(result,requestedIn);
+            });
+        },"kostcore-selected-json").start();
+    }
+    private TextView inertText(String value){
+        TextView v=text(value,14,INK,false);v.setAutoLinkMask(0);v.setLinksClickable(false);v.setMovementMethod(null);return v;
+    }
+    private void previewImport(ContextBundle bundle,LocalWorkspace.Project requestedIn){
+        LinearLayout body=column();body.setPadding(dp(20),dp(8),dp(20),dp(10));
+        add(body,text("Выберите локальный проект вручную. Исходное имя проекта из файла не даёт разрешений.",14,INK,true));
+        final LocalWorkspace.Project[] chosen={null};
+        RadioGroup targets=new RadioGroup(this);targets.setOrientation(RadioGroup.VERTICAL);
+        final HashMap<Integer,LocalWorkspace.Project> targetIds=new HashMap<>();
+        for(LocalWorkspace.Project p:LocalWorkspace.Project.values()){
+            RadioButton radio=new RadioButton(this);radio.setId(View.generateViewId());radio.setText("Копировать в «"+p.title+"»");radio.setMinHeight(dp(48));targetIds.put(radio.getId(),p);targets.addView(radio);
+        }
+        add(body,targets);gap(body,6);add(body,inertText(bundle.previewText()));gap(body,8);
+        add(body,text("Будет создана только копия выбранного снимка. Не импортируются полномочия, файлы, команды, подключения или права. Не отправляется в AI.",12,MUTED,false));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Проверить снимок с ПК")
+            .setView(scroll(body)).setNegativeButton("Отмена",null).setPositiveButton("Копировать локально",null).create();
+        dialog.show();Button confirm=dialog.getButton(AlertDialog.BUTTON_POSITIVE);confirm.setEnabled(false);
+        targets.setOnCheckedChangeListener((g,id)->{chosen[0]=targetIds.get(id);confirm.setEnabled(chosen[0]!=null);});
+        confirm.setOnClickListener(v->{
+            if(chosen[0]==null||state.active()!=requestedIn){dialog.dismiss();error("Выбор проекта изменился; откройте импорт заново.");return;}
+            try{
+                state.confirmImport(bundle,chosen[0]);dialog.dismiss();
+                if(save())setStatus("Непроверенный снимок скопирован в «"+chosen[0].title+"»; передачи нет");
+                render();
+            }catch(RuntimeException e){dialog.dismiss();error(e.getMessage());}
+        });
+    }
+    private void viewImported(ContextBundle bundle){
+        LinearLayout body=column();body.setPadding(dp(20),dp(8),dp(20),dp(10));
+        add(body,text("Локальная копия в проекте «"+state.active().title+"»",14,INK,true));
+        add(body,inertText(bundle.previewText()));
+        new AlertDialog.Builder(this).setTitle("Снимок с ПК (не проверен)").setView(scroll(body)).setPositiveButton("Закрыть",null).show();
     }
     private void pickMenu(){
         hideKeyboard();
@@ -271,7 +357,7 @@ public final class MainActivity extends Activity {
     private void buildPrivacy(LinearLayout parent){
         LinearLayout c=card(parent,"Приватность","Нет разрешений сети, микрофона, Bluetooth или широкого доступа к диску. Текст и метаданные хранятся в приватном файле приложения, без отдельного шифрования.");
         button(c,"Очистить этот проект",false,()->new AlertDialog.Builder(this).setTitle("Очистить локальные данные?")
-            .setMessage("Удалить черновик, метаданные и очередь только этого проекта? Экспортированные копии и оригиналы файлов останутся.")
+            .setMessage("Удалить черновик, метаданные, очередь и импортированные снимки только этого проекта? Экспортированные копии и оригиналы файлов останутся.")
             .setNegativeButton("Отмена",null).setPositiveButton("Очистить",(d,w)->{for(LocalWorkspace.Attachment a:state.current().attachments()){liveUris.remove(a.id);thumbnails.remove(a.id);}state.clearProject();if(save())setStatus("Данные проекта очищены");render();}).show());
         if(persistenceDisabled)add(c,text("Сохранение отключено из-за повреждённого файла. Экспорт пакета доступен вручную.",13,Color.rgb(164,72,26),true));
     }
@@ -282,12 +368,15 @@ public final class MainActivity extends Activity {
     private void clearPending(){pendingProject=null;pendingExport=null;pendingExportIndex=-1;pendingRequest=-1;}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
-        if(request!=PICK && request!=CAPTURE && request!=EXPORT)return;
+        if(request!=PICK && request!=CAPTURE && request!=EXPORT && request!=IMPORT_CONTEXT)return;
         if(request!=pendingRequest){setStatus("Неподтверждённый результат проигнорирован");return;}
         if(result!=RESULT_OK||data==null){clearPending();setStatus("Действие отменено");return;}
         if(pendingProject==null||pendingProject!=state.active()){clearPending();error("Проект изменился. Действие отменено.");return;}
         try{
-            if(request==PICK){
+            if(request==IMPORT_CONTEXT){
+                Uri uri=data.getData();if(uri==null||!"content".equals(uri.getScheme()))throw new IOException("Недоступный документ");
+                readContextFile(uri,pendingProject);
+            }else if(request==PICK){
                 Uri uri=data.getData();if(uri==null||!"content".equals(uri.getScheme()))throw new IOException("Недоступный документ");
                 String name="Файл";long bytes=-1;
                 try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE},null,null,null)){
