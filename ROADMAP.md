@@ -13,7 +13,7 @@ The goal is an independently owned, local-first knowledge workspace. It does not
 
 ## P0: usable local workspace
 
-The [p0-preview branch](https://github.com/KostinBogdan/ai-local-memory/tree/p0-preview) contains the initial local folder-sync and MCP hardening slice. Unit and integration tests passed on synthetic Linux/Windows fixtures (see README for exact counts and one platform skip). Desktop integration and remaining P0 milestones are still planned.
+The [p0-preview branch](https://github.com/KostinBogdan/ai-local-memory/tree/p0-preview) contains the initial local folder-sync and MCP hardening slice. Unit and integration tests passed on synthetic Linux/Windows fixtures (see README for exact counts and one platform skip). A working local PySide6 launcher and local launch-scoped MCP profiles are now implemented in preview; packaged distribution and remaining P0 milestones are planned.
 
 - Desktop launcher (Python/PySide6), two-panel source and document navigation, project selection, source status, explicit indexing and local-only search.
 - Onboarding: select an approved directory, index supported files, connect a compatible MCP client.
@@ -39,7 +39,9 @@ Acceptance: demonstrate local and authorized cloud indexing with synthetic data,
 
 - Separate, opt-in PC-control module with scoped capabilities, visible activity, audit and confirmation for consequential operations.
 - Supported Windows/Linux settings catalog with current and proposed values, typed change preview, minimal permissions, explicit confirmation/elevation, backup, rollback and audit. No arbitrary commands or weakening security protections.
-- Local task runners and optional mobile access with authentication and permissions; no open unauthenticated control ports.
+- Local task runners and authenticated mobile/device access. Android and Apple companion previews use the same local-first concept; explicit cross-device context import is in development. No open unauthenticated control ports.
+- Wearables through capability-gated official Meta Wearables Device Access Toolkit and Android XR APIs: phone companion for paired glasses, display layout where supported, explicit voice/camera sessions and review before any data is sent. No arbitrary APK on ordinary Ray-Ban Meta, no hidden capture. SDK and hardware validation remain required.
+- One-click secure project invitation with HTTPS, explicit scope, read-only default, authenticated recipient, expiry, revocation and audit; optional custom hostname. No exposure of the entire computer or storage. Hosting, domain purchase, DNS configuration and actual sharing are separate authorized actions.
 - Explicit user control over storage location, retention, access, and export.
 
 Acceptance: prove scope enforcement and denied commands, then test only approved workflows with fictional data.
