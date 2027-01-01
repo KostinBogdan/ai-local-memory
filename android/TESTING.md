@@ -4,7 +4,7 @@
 
 - `bash scripts/test-core.sh`: 79/79 dependency-free state machine and desktop import checks. OpenJDK runtime 21, built-in compiler module (no CLI javac/ct.sym); JDK17 CI will use --release 17.
 - `bash scripts/verify-source.sh`: Java grammar parse (including Activity), XML parse, manifest no requested permissions, backup disabled, no background components, explicit intents, shell syntax.
-- SDK preflight fails on this executor without Android toolchain. Initial Android APK succeeded in official CI; this import increment has no new SDK compilation, signature, emulator or hardware tests yet. CI artifact is only after successful full compilation and signing.
+- The author executor lacked the Android SDK; a subsequent official [CI run 53109351045](https://github.com/KostinBogdan/ai-local-memory/actions/runs/53109351045) built revision `5dde7b3`, compiled resources and DEX, verified APK v2/v3 debug signature and zero manifest permissions. APK SHA-256: `d1bdbf9002850406b6e89c563239badc4d718584e5ec8af9af6aea42bae0f884`. Emulator/hardware/runtime tests remain pending.
 
 ## Manual emulator / real Android phone tests (pending)
 
@@ -44,6 +44,6 @@ Remaining device acceptance:
 4. Try malformed UTF-8/JSON, duplicate unknown keys, 128 KiB + 1 byte, path traversal/absolute path. No import and no leak in error text.
 5. Rotate or switch project during selection/reading; confirm stale interaction is safely discarded or requires new explicit selection. On cancellation or permission error no unintended import.
 6. Reimport same origin/version; old copy unchanged. Delete one snapshot through confirmation. Source files remain unchanged.
-7. Upgrade previous signed APK while preserving data using the same developer key on a test phone; old v1 draft/queue preserved. Note ephemeral CI debug key changes and generally cannot update in place. Do not lose real data during reinstall.
+7. On a fresh test channel with the same stable developer certificate, test an in-place v1-to-v2 upgrade and verify a synthetic draft, queue and snapshot survive. Current CI debug keys differ; this is NOT a verified upgrade path. Android Backup is disabled and single-packet export is not a full backup: do not uninstall an existing copy merely to test a newer APK.
 
-RU: до заявленной совместимости с ПК необходимо собрать эту ревизию APK и выполнить описанные проверки на тестовом Android. Импорт работает только с одним выбранным JSON и создаёт неподтверждённую локальную копию; URL/команды не исполняются. Тестировать первоначально на синтетических данных. Доступ к очкам, облакам и компьютеру не предоставляется.
+RU: APK ревизии `5dde7b3` уже собран и проверен в CI. Далее выполнить описанные проверки на тестовом Android, сначала на синтетических данных. Импорт одного выбранного JSON создаёт неподтверждённую локальную копию; URL и команды не выполняются, доступ к очкам, облакам и ПК не предоставляется. Проверка миграции реальных установок требует одинакового сертификата. Не удалять существующую копию: Android Backup отключён, экспорт одного пакета не заменяет полную резервную копию.
