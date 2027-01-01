@@ -173,7 +173,11 @@ This branch is a development candidate, not an installed desktop application or 
 
 Verified on synthetic fixtures: Linux Python 3.12.16 / SQLite 3.55.0: 41 discovered tests and 3 dependency integration tests passed. Windows Python 3.14.5 / SQLite 3.50.4: 40 discovered tests passed, one Unix FIFO test skipped, all 3 integration tests passed (MCP 1.30.0, python-docx 1.2.0, pypdf 6.21.4; pip check passed). A separate real Windows hidden-file attribute check passed. The Windows path/handle timestamp incompatibility found in review was corrected and regression-tested.
 
-Still unfinished: graphical launcher connected to the core, continuous sync, real cloud/model integration, per-agent and per-source ACL, encrypted storage, actual OS settings changes, cross-platform installation and performance tests. Existing project-wide grants apply to allowed local MCP clients; not a security sandbox. Windows reparse-point edge cases and the installer are not comprehensively verified. Use a fresh private test data directory.
+Still unfinished: graphical launcher connected to the core, continuous sync, real cloud/model integration, authenticated remote and per-source ACL, encrypted storage, actual OS settings changes, cross-platform installation and performance tests. Legacy project-wide grants remain until explicit migration. New opt-in local launch profiles separate project read, note write, and archive grants; they are not authenticated remote identities or a security sandbox. Windows reparse-point edge cases and the installer are not comprehensively verified. Use a fresh private test data directory.
+
+### Local MCP access profiles
+
+Owner-configured stdio launch profiles separate read/search, note write, and archive permissions per project; the local operator selects the profile, not the model. Default deny, explicit legacy migration, live revocation and no fallback. See [English guide](MCP_PROFILES.md) and [русское руководство](MCP_PROFILES.ru.md). These are not remote authentication or OS isolation. After the profile change: Linux 50 unit and 3 integration PASS; Windows 49 unit and 3 integration PASS, one Unix-only FIFO skip. Existing allow-mcp example is the legacy read+write mode.
 
 ## Development direction
 

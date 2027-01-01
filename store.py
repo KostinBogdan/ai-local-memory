@@ -8,6 +8,8 @@ def data_root():
         raise ValueError('Set AI_MEMORY_HOME to an absolute private data directory')
     return Path(value).resolve()
     
+PROFILE_PROJECT_KEYS = ('read_projects', 'write_projects', 'archive_projects')
+
 def validate_settings(cfg):
     if not isinstance(cfg, dict):
         raise ValueError('Expected settings object')
@@ -15,7 +17,41 @@ def validate_settings(cfg):
         projects = cfg.get(key, [])
         if not isinstance(projects, list) or not all(isinstance(p, str) and PROJ.fullmatch(p) for p in projects):
             raise ValueError('Expected list of project slugs')
+    if 'mcp_profiles' in cfg:
+        profiles = cfg['mcp_profiles']
+        if not isinstance(profiles, dict):
+            raise ValueError('Expected object of local MCP profiles')
+        if cfg.get('mcp_allowed_projects') or cfg.get('mcp_archive_projects'):
+            raise ValueError('Legacy grants must be empty in profile mode')
+        for name, profile in profiles.items():
+            if not isinstance(name, str) or not PROJ.fullmatch(name):
+                raise ValueError('Invalid local MCP profile name')
+            if not isinstance(profile, dict) or set(profile) != set(PROFILE_PROJECT_KEYS):
+                raise ValueError('Invalid local MCP profile grants')
+            for key in PROFILE_PROJECT_KEYS:
+                projects = profile[key]
+                if (not isinstance(projects, list) or
+                        not all(isinstance(p, str) and PROJ.fullmatch(p) for p in projects) or
+                        len(projects) != len(set(projects))):
+                    raise ValueError('Invalid project list in local MCP profile')
+            readable = set(profile['read_projects'])
+            if not set(profile['write_projects']) <= readable or not set(profile['archive_projects']) <= readable:
+                raise ValueError('Write and archive projects must also be readable')
     return cfg
+
+def _unique_settings_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError('Duplicate settings key')
+        result[key] = value
+    return result
+
+def load_settings(path):
+    if not path.exists():
+        return {}
+    return validate_settings(json.loads(path.read_text(encoding='utf-8-sig'),
+                                       object_pairs_hook=_unique_settings_keys))
 
 FOLDERS = 'Memory Documents Backups Config'.split()
 DOCUMENT_SUFFIXES = {'.txt', '.md', '.csv', '.docx', '.pdf'}
@@ -49,7 +85,7 @@ class Store:
         f = self.root / 'Config' / 'settings.json'
         if self.db.resolve() != self.db or f.resolve() != f:
             raise ValueError('redirected database or config')
-        self.cfg = validate_settings(json.loads(f.read_text(encoding='utf-8-sig')) if f.exists() else {})
+        self.cfg = load_settings(f)
         self.model = self.cfg.get('embedding_model', '')
         self.embedding_backend = self.cfg.get('embedding_backend', 'ollama')
         if self.embedding_backend not in {'ollama','llama_local'}:
@@ -94,11 +130,23 @@ class Store:
         f=self.root / 'Config' / 'settings.json'
         if f.resolve()!=f:
             raise PermissionError('redirected settings file')
-        return validate_settings(json.loads(f.read_text(encoding='utf-8-sig')) if f.exists() else {})
-    def permitted(self, project):
+        return load_settings(f)
+    def permitted(self, project, operation='read', *, profile=None):
         project_id(project)
-        if project not in self.permissions().get('mcp_allowed_projects', []):
-            raise PermissionError('project not enabled for MCP by the local operator')
+        if operation not in ('read', 'write', 'archive'):
+            raise PermissionError('unsupported local MCP permission')
+        cfg = self.permissions()
+        if 'mcp_profiles' in cfg:
+            # Empty profile mode still denies unprofiled sessions. Never fall
+            # back to legacy grants for a missing/revoked selected profile.
+            selected = cfg['mcp_profiles'].get(profile)
+            if selected is None or project not in selected[operation+'_projects']:
+                raise PermissionError('project operation not granted by local MCP profile')
+        else:
+            if profile is not None or project not in cfg.get('mcp_allowed_projects', []):
+                raise PermissionError('project not enabled for MCP by the local operator')
+            if operation == 'archive' and project not in cfg.get('mcp_archive_projects', []):
+                raise PermissionError('MCP archive not enabled by local operator')
         return project
     def log(self,c, action, id, project):
         c.execute('INSERT INTO audit(ts,action,id,project) VALUES(?,?,?,?)',(now(),action,id,project))
