@@ -39,7 +39,7 @@ Acceptance: demonstrate local and authorized cloud indexing with synthetic data,
 
 - Separate, opt-in PC-control module with scoped capabilities, visible activity, audit and confirmation for consequential operations.
 - Supported Windows/Linux settings catalog with current and proposed values, typed change preview, minimal permissions, explicit confirmation/elevation, backup, rollback and audit. No arbitrary commands or weakening security protections.
-- Local task runners and authenticated mobile/device access. Android and Apple companion previews use the same local-first concept; explicit cross-device context import is in development. No open unauthenticated control ports.
+- Local task runners and authenticated mobile/device access. Android and Apple companion previews now support explicit one-record desktop context snapshot import with review and local destination selection (no privileges transferred). Secured automatic synchronization and authenticated remote access remain future work. No open unauthenticated control ports.
 - Wearables through capability-gated official Meta Wearables Device Access Toolkit and Android XR APIs: phone companion for paired glasses, display layout where supported, explicit voice/camera sessions and review before any data is sent. No arbitrary APK on ordinary Ray-Ban Meta, no hidden capture. SDK and hardware validation remain required.
 - One-click secure project invitation with HTTPS, explicit scope, read-only default, authenticated recipient, expiry, revocation and audit; optional custom hostname. No exposure of the entire computer or storage. Hosting, domain purchase, DNS configuration and actual sharing are separate authorized actions.
 - Explicit user control over storage location, retention, access, and export.
