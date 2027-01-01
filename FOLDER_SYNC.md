@@ -32,6 +32,13 @@ the same absolute directory and filesystem identity across runs; it cannot be
 silently rebound to another directory (choose a different label only when approved).
 The data directory and chosen source may not overlap.
 
+On macOS, OS aliases such as `/var/folders` and `/tmp` can have a symlink
+ancestor. Before selecting or approving a folder, the operator can enter that
+directory in a terminal and use `pwd -P` to display its physical absolute path
+(for example, under `/private/var` or `/private/tmp`). Review and explicitly
+select that physical directory in the GUI or CLI. The core deliberately rejects
+redirected paths and does not resolve or follow untrusted links automatically.
+
 - Supported extensions: TXT, Markdown, CSV, DOCX and PDF (optional pypdf).
   Existing extraction limits remain: 10 MiB input, 200,000 extracted characters,
   PDF at most 200 pages, no encryption; no OCR.

@@ -13,7 +13,9 @@ class FolderSyncTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        # macOS TEMP may have a /var or /tmp symlink ancestor. Only resolve
+        # the test-owned temporary root, before selecting synthetic folders.
+        self.root = Path(tmp.name).resolve()
         self.folder = self.root / 'selected'
         self.folder.mkdir()
         self.home = self.root / 'store'
@@ -89,6 +91,19 @@ class FolderSyncTests(unittest.TestCase):
         self.sync()
         self.assertEqual(self.hits('alienfile'), [])
         self.assertEqual(self.hits('violet')[0]['sources'][0]['status'], 'unavailable')
+    def test_selected_folder_with_redirected_ancestor_still_rejected(self):
+        self.file('a.txt', 'violet sample')
+        alias = self.root / 'redirected-parent'
+        try:
+            alias.symlink_to(self.root, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest('directory symlinks unavailable')
+        result = self.cli('sync-folder', 'demo', 'fixture',
+                          str(alias / 'selected'), '--confirm-folder-access', check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('choose an existing, non-redirected directory', result.stderr)
+        self.assertEqual(self.hits('violet'), [])
+        self.assertEqual(self.sync()['indexed'], 1)
     def test_duplicate_sources_and_project_isolation(self):
         self.file('a.txt', 'violet sample')
         self.file('b.txt', 'violet sample')

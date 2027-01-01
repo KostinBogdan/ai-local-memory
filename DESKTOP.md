@@ -36,6 +36,12 @@ for the desktop candidate. Run the launcher from the source checkout. No EXE,
 system installer, auto-start, service or additional Qt license grant is included;
 review Qt/dependency distribution requirements before shipping a packaged binary.
 
+On macOS, system aliases such as `/var/folders` and `/tmp` may have symbolic-link
+ancestors. Use `pwd -P` from the intended directory to see the physical absolute
+path (for example, under `/private/var` or `/private/tmp`), review it, then choose
+that physical path explicitly for both the store and source. Redirected paths
+remain rejected; the app does not automatically follow untrusted links.
+
 ## First use with synthetic files
 
 1. Create a new empty directory for the data store and a different directory

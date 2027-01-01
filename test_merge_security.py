@@ -19,7 +19,9 @@ class MergeSecurity(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        # macOS TEMP may have a /var or /tmp symlink ancestor. Only resolve
+        # the test-owned temporary root, before selecting synthetic folders.
+        self.root = Path(tmp.name).resolve()
         self.home = self.root / "private-store"
         self.store = Store(self.home)
         self.source = self.root / "selected"
