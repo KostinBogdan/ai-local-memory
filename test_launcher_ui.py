@@ -298,3 +298,59 @@ class LauncherUITests(unittest.TestCase):
         self.app.processEvents()
         self.assertIn('версия источника 2', self.win.results.item(0).text().lower())
         self.assertIn('снимок', self.win.export_warning.text().lower())
+
+    def test_external_resync_invalidates_preview_before_export(self):
+        from launcher_backend import Workspace
+
+        note = self.folder / 'note.txt'
+        note.write_text('ЛАДОГА-17\n' + 'x' * 2520, encoding='utf-8')
+        self.win.project_edit.setText('demo-a')
+        self.index_fixture()
+        self.win.query_edit.setText('ЛАДОГА')
+        self.click(self.win.search_btn)
+        self.wait_idle()
+        self.win.results.setCurrentRow(0)
+        self.click(self.win.preview_btn)
+        self.wait_idle()
+        self.assertIn('ЛАДОГА-17', self.win.preview.toPlainText())
+        self.assertTrue(self.win.export_btn.isEnabled())
+
+        other = Workspace.open(self.home)
+        note.write_text('ЛАДОГА-18\n' + 'x' * 2520, encoding='utf-8')
+        other.sync('demo-a', 'fixture', self.folder, confirmed=True)
+        target = self.root / 'cached.json'
+        with patch.object(QFileDialog, 'getSaveFileName', return_value=(str(target), 'JSON')):
+            self.click(self.win.export_btn)
+        self.wait_idle()
+        self.assertFalse(target.exists())
+        self.assertIsNone(self.win.record)
+        self.assertFalse(self.win.export_btn.isEnabled())
+        self.assertEqual(self.win.results.count(), 0)
+        self.assertNotIn('ЛАДОГА', self.win.preview.toPlainText())
+        self.assertIn('Search again', self.win.status_label.text())
+
+        self.click(self.win.search_btn)
+        self.wait_idle()
+        self.win.results.setCurrentRow(0)
+        self.click(self.win.preview_btn)
+        self.wait_idle()
+        self.assertIn('ЛАДОГА-18', self.win.preview.toPlainText())
+        with patch.object(QFileDialog, 'getSaveFileName', return_value=(str(target), 'JSON')):
+            self.click(self.win.export_btn)
+        self.wait_idle()
+        fresh = json.loads(target.read_bytes())['record']
+        self.assertIn('ЛАДОГА-18', fresh['body'])
+        self.assertEqual(fresh['sources'][0]['source_version'], 2)
+
+    def test_approval_checkbox_remains_clickable_in_wide_source_panel(self):
+        self.choose_and_open()
+        self.choose_folder()
+        self.win.scope_box.setMinimumWidth(950)
+        self.app.processEvents()
+        self.click(self.win.authorize_check)
+        self.assertTrue(self.win.sync_btn.isEnabled())
+        self.click(self.win.sync_btn)
+        self.wait_idle()
+        self.assertFalse(self.win.authorize_check.isChecked())
+        self.click(self.win.authorize_check)
+        self.assertTrue(self.win.sync_btn.isEnabled())

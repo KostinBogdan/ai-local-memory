@@ -187,6 +187,16 @@ class Workspace:
             raise LauncherError('invalid-export')
         if target.exists() or target.is_symlink():
             raise LauncherError('export-exists')
+        # Read the current revision after the save dialog. An old revision may
+        # still exist, and an unchanged chunk may have new source metadata.
+        reviewed = bundle.get('record') if isinstance(bundle, dict) else None
+        if not isinstance(reviewed, dict) or not all(
+                isinstance(reviewed.get(k), str) for k in ('id', 'project')):
+            raise LauncherError('stale-result')
+        current = self.read(reviewed['project'], reviewed['id'], None)
+        if make_bundle(current) != bundle:
+            raise LauncherError('stale-result')
+        # This is a point-in-time check of the index, not a lock on the source.
         try:
             _ordinary_directory(target.parent)
             data = (json.dumps(bundle, ensure_ascii=False, indent=2) + '\n').encode('utf-8')

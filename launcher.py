@@ -119,8 +119,8 @@ WORDS = {
                          'Синхронизация отклонена или недоступна. Проверьте права, привязку метки и пересечение каталогов.'),
     'error-query-error': ('Search failed. Check project, query (≤1000 characters) and local store.',
                           'Поиск не выполнен. Проверьте проект, запрос (≤1000 символов) и хранилище.'),
-    'error-stale-result': ('Record changed or is no longer available. Search again.',
-                           'Запись изменилась или недоступна. Выполните поиск заново.'),
+    'error-stale-result': ('Record or source changed. Search again and preview the result.',
+                           'Запись или источник изменились. Повторите поиск и откройте результат.'),
     'error-read-error': ('Could not read the selected revision.', 'Не удалось прочитать выбранную версию.'),
     'error-context-error': ('Could not load project context.', 'Не удалось загрузить контекст проекта.'),
     'error-invalid-export': ('Select a new .json file outside the private store.',
@@ -283,7 +283,8 @@ class MainWindow(QMainWindow):
         sc.addWidget(self.choose_source_btn)
         sc.addWidget(self.source_path)
         self.authorize_check = QCheckBox()
-        sc.addWidget(self.authorize_check)
+        # Keep the checkbox within its clickable label even when a long path widens the panel.
+        sc.addWidget(self.authorize_check, 0, Qt.AlignmentFlag.AlignLeft)
         self.scope_warning = self.label()
         sc.addWidget(self.scope_warning)
         self.sync_btn = self.button(True)
@@ -625,12 +626,13 @@ class MainWindow(QMainWindow):
     def _export(self):
         if not self.export_btn.isEnabled():
             return
+        ws, record = self.workspace, self.record
         selected, _ = QFileDialog.getSaveFileName(
             self, self.t('export-title'), 'kostcore-context.json', 'JSON (*.json)',
             options=QFileDialog.Option.DontConfirmOverwrite)
-        if not selected:
+        if not selected or self.workspace is not ws or self.record is not record:
             return
-        ws, bundle = self.workspace, make_bundle(self.record)
+        bundle = make_bundle(record)
         self._run('working-export', lambda: ws.export(selected, bundle),
                   lambda _: self._set_status('export-done'))
 
@@ -660,6 +662,8 @@ class MainWindow(QMainWindow):
         if self._operation_epoch != self._epoch:
             self._set_status('stale-operation')
         else:
+            if code == 'stale-result':
+                self._clear_results()
             key = 'error-' + code
             self._set_status(key if key in WORDS else 'error-internal')
 

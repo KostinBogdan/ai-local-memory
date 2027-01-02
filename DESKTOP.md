@@ -101,6 +101,24 @@ a local MCP stdio process. It supplies file picker choices automatically.
    source version 1. A new desktop search reads the latest index. The desktop
    test does not run a mobile app.
 
+FTS matches any query term by prefix. A search for `ЛАДОГА-17` can still
+find the new text via the shared word. Check the returned passage and
+source version before relying on a match.
+
+### If someone else updates the index
+
+Leave the preview for `ЛАДОГА-17` open. In another launcher using the same store,
+resync the changed file with the same project and source label. Try exporting
+the old selection in the first window. No new file should appear. Search again,
+preview `ЛАДОГА-18` and save it to a new file if needed.
+
+After file selection the launcher compares the reviewed v1 payload with the
+current indexed record, including the displayed source references, versions and
+statuses. A mismatch clears the selection. This checks the index at one point
+in time. It cannot detect edits that have not been indexed or prevent a change
+after the check. A reviewed cached entry retains its unavailable or error status.
+Existing snapshots never refresh automatically.
+
 ## Safety and scope
 
 - Select only data you are authorized to index. The SQLite database and backups

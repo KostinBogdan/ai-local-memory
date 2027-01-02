@@ -115,3 +115,47 @@ class LauncherBackendTests(unittest.TestCase):
             ws.sync('demo','fixture',self.folder,confirmed=True)
         self.assertEqual(list(inherited.iterdir()),[])
         self.assertEqual(len(ws.search('demo','violet')),1)
+
+    def test_export_rechecks_source_version_and_status_with_unchanged_record(self):
+        ws = self.Workspace.open(self.home)
+        other = self.Workspace.open(self.home)
+        other.sync('demo', 'fixture', self.folder, confirmed=True)
+        hit, = ws.search('demo', 'violet')
+
+        def preview():
+            return self.make_bundle(ws.read('demo', hit['id'], hit['version']))
+
+        original = preview()
+        # Stripping whitespace leaves the indexed chunk and its ID unchanged.
+        (self.folder / 'note.txt').write_text('Synthetic violet sample\n', encoding='utf-8')
+        other.sync('demo', 'fixture', self.folder, confirmed=True)
+        updated = preview()
+        self.assertEqual(updated['record']['sources'][0]['source_version'], 2)
+        target = self.root / 'reviewed.json'
+        with self.assertRaises(self.Error) as stale:
+            ws.export(target, original)
+        self.assertEqual(stale.exception.code, 'stale-result')
+        self.assertFalse(target.exists())
+
+        self.folder.rename(self.root / 'offline')
+        other.sync('demo', 'fixture', self.folder, confirmed=True)
+        with self.assertRaises(self.Error) as stale:
+            ws.export(target, updated)
+        self.assertEqual(stale.exception.code, 'stale-result')
+        self.assertFalse(target.exists())
+        cached = preview()
+        self.assertEqual(cached['record']['sources'][0]['status'], 'unavailable')
+        ws.export(target, cached)
+        self.assertEqual(json.loads(target.read_bytes()), cached)
+
+    def test_export_rejects_superseded_note_even_if_historical_revision_exists(self):
+        ws = self.Workspace.open(self.home)
+        db = Store(self.home)
+        note = db.save('demo', 'working', 'Plan', 'Draft')
+        reviewed = self.make_bundle(ws.read('demo', note['id'], 1))
+        db.update('demo', note['id'], 1, 'Plan', 'Final')
+        target = self.root / 'note.json'
+        with self.assertRaises(self.Error) as stale:
+            ws.export(target, reviewed)
+        self.assertEqual(stale.exception.code, 'stale-result')
+        self.assertFalse(target.exists())
