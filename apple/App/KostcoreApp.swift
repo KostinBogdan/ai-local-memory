@@ -95,6 +95,7 @@ struct WorkspaceView: View {
             if let project = activeProject {
                 List(selection: $noteID) {
                     let results = model.workspace.search(projectID: project.id, query: query)
+                    let numbers = model.workspace.snapshotNumbers(in: project.id)
                     if results.isEmpty {
                         Text(query.isEmpty ? "No notes yet." : "No matching notes.")
                             .foregroundStyle(.secondary)
@@ -105,6 +106,9 @@ struct WorkspaceView: View {
                                 Text(note.title).font(.headline)
                                 Text(note.body).lineLimit(2).font(.subheadline)
                                     .foregroundStyle(.secondary)
+                                if let origin = note.source?.desktopOrigin {
+                                    SnapshotCaption(origin: origin, number: numbers[origin.snapshotID])
+                                }
                                 Text(note.source?.filename ?? "Local note")
                                     .font(.caption)
                             }
@@ -177,7 +181,8 @@ struct WorkspaceView: View {
                 }
             case .imported(let item):
                 if let p = model.workspace.project(item.projectID) {
-                    ImportSheet(projectName: p.name, preview: item.preview) {
+                    ImportSheet(projectName: p.name, preview: item.preview,
+                                numbers: model.workspace.snapshotNumbers(in: p.id)) {
                         let note = try model.acceptImport(projectID: p.id, preview: item.preview)
                         if projectID == p.id { noteID = note.id; query = "" }
                     }
@@ -346,6 +351,7 @@ private struct NoteDetail: View {
     @State private var draftTitle: String
     @State private var draftBody: String
     @State private var saved: LocalNote
+    @State private var showingSources = false
     @State private var error: String?
 
     init(note: LocalNote, model: WorkspaceModel, openContext: @escaping () -> Void) {
@@ -371,8 +377,21 @@ private struct NoteDetail: View {
                 if let origin = source.desktopOrigin {
                     Text("Untrusted desktop snapshot — freshness and permissions are not verified.")
                         .font(.caption).foregroundStyle(.orange)
-                    Text(verbatim: "Original: \(origin.project) / \(origin.recordID) / version \(origin.version)")
-                        .font(.caption).foregroundStyle(.secondary)
+                    let number = model.workspace.snapshotNumbers(in: saved.projectID)[origin.snapshotID]
+                    SnapshotCaption(origin: origin, number: number)
+                    Button("View record and sources") { showingSources = true }
+                        .sheet(isPresented: $showingSources) {
+                            NavigationStack {
+                                Form { SnapshotDetails(origin: origin, number: number) }
+                                    .navigationTitle("Snapshot details")
+                                    .toolbar {
+                                        ToolbarItem(placement: .confirmationAction) {
+                                            Button("Done") { showingSources = false }
+                                        }
+                                    }
+                            }
+                            .frame(minWidth: 300, minHeight: 400)
+                        }
                 }
                 Text("Original file is not synchronized. Edits change this local note only.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -400,12 +419,57 @@ private struct NoteDetail: View {
     }
 }
 
+private struct SnapshotCaption: View {
+    let origin: DesktopOrigin
+    let number: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: number.map { "Project snapshot #\($0)" } ?? "New project snapshot")
+                .bold()
+            Text(verbatim: origin.snapshotSummary)
+                .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.caption)
+    }
+}
+
+private struct SnapshotDetails: View {
+    let origin: DesktopOrigin
+    let number: Int?
+
+    var body: some View {
+        Section("Untrusted desktop snapshot") {
+            SnapshotCaption(origin: origin, number: number)
+            Label("May be stale. Original access rights cannot be verified.", systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.orange)
+            Text(verbatim: "Original project: \(origin.project)")
+            Text(verbatim: "Record: \(origin.recordID) • \(origin.kind)")
+            Text(verbatim: "Version: \(origin.version) • Updated: \(origin.updated)")
+            Text(verbatim: origin.notice).font(.caption)
+            Text("Only the visible source metadata can be compared. Links remain inactive.")
+                .font(.caption).foregroundStyle(.secondary)
+            ForEach(origin.sources.indices, id: \.self) { i in
+                let ref = origin.sources[i]
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: "\(i + 1). \(ref.relativePath ?? "(redacted or unavailable)")").bold()
+                    if let label = ref.label { Text(verbatim: "Label: \(label)") }
+                    if let source = ref.source { Text(verbatim: "Source: \(source)") }
+                    Text(verbatim: "Chunk \(ref.chunk) • Source version \(ref.sourceVersion.map { String($0) } ?? "unknown") • Status \(ref.status)")
+                }.font(.caption)
+            }
+            if origin.sourcesTruncated { Text("Original reference list was truncated.") }
+        }
+    }
+}
+
 @MainActor
 private struct ImportSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var error: String?
     let projectName: String
     let preview: ImportPreview
+    let numbers: [DesktopOrigin.SnapshotID: Int]
     let save: () throws -> Void
     var body: some View {
         NavigationStack {
@@ -418,29 +482,16 @@ private struct ImportSheet: View {
                         (preview.metadata.kind == .textSnapshot ? "UTF-8 text snapshot" : "Metadata only; binary file is not retained"))
                 }
                 if let origin = preview.metadata.desktopOrigin {
-                    Section("Untrusted desktop snapshot") {
-                        Label("May be stale. Original access rights cannot be verified.", systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.orange)
-                        Text(verbatim: "Title: \(preview.title)")
-                        Text(verbatim: "Original project: \(origin.project)")
-                        Text(verbatim: "Record: \(origin.recordID) • \(origin.kind)")
-                        Text(verbatim: "Version: \(origin.version) • Updated: \(origin.updated)")
-                        Text(verbatim: origin.notice).font(.caption)
-                        Text("Source references are labels only. No link is opened.")
-                            .font(.caption).foregroundStyle(.secondary)
-                        ForEach(origin.sources.indices, id: \.self) { i in
-                            let ref = origin.sources[i]
-                            VStack(alignment: .leading) {
-                                Text(verbatim: ref.relativePath ?? "(redacted or unavailable)")
-                                if let label = ref.label { Text(verbatim: "Label: \(label)") }
-                                if let source = ref.source { Text(verbatim: "Source: \(source)") }
-                                Text(verbatim: "Chunk \(ref.chunk), source version \(ref.sourceVersion.map { String($0) } ?? "unknown"), status: \(ref.status)")
-                            }.font(.caption)
-                        }
-                        if origin.sourcesTruncated { Text("Original reference list was truncated.") }
+                    let number = numbers[origin.snapshotID]
+                    SnapshotDetails(origin: origin, number: number)
+                    if number != nil {
+                        Text("These record and source details already appear in this project. Adding again creates an independent copy.")
                     }
                 }
-                Section("Preview") { Text(verbatim: preview.body).textSelection(.enabled) }
+                Section("Preview") {
+                    Text(verbatim: preview.title).font(.headline)
+                    Text(verbatim: preview.body).textSelection(.enabled)
+                }
                 Text(preview.metadata.desktopOrigin == nil ? "Only this preview will be added to the local project. No file is sent." :
                     "Add a new local copy with a new ID/version, not a live desktop record. Nothing is uploaded or merged.")
                     .font(.caption).foregroundStyle(.secondary)

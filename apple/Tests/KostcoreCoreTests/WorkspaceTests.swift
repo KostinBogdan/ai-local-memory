@@ -241,6 +241,194 @@ extension WorkspaceTests {
         XCTAssertThrowsError(try DesktopContextImport.preview(file: directory))
     }
 
+
+    private var indexed: [String: Any] {
+        ["source": ".kostcore/demo/plans/note.md", "label": "demo",
+         "relative_path": "plans/note.md", "chunk": 1, "source_version": 2, "status": "indexed"]
+    }
+
+    private var manual: [String: Any] {
+        ["source": "guide.md", "label": NSNull(), "relative_path": "guide.md",
+         "chunk": 1, "source_version": NSNull(), "status": "manual"]
+    }
+
+    private var redacted: [String: Any] {
+        ["source": NSNull(), "label": NSNull(), "relative_path": NSNull(),
+         "chunk": 2, "source_version": 7, "status": "redacted"]
+    }
+
+    private func previewDocument(_ references: [[String: Any]]) throws -> ImportPreview {
+        let data = try desktopFixture(recordOverrides: ["sources": references, "sources_truncated": false])
+        return try DesktopContextImport.preview(data: data, filename: "same.json")
+    }
+
+    func testDocumentRequiresSourcesAndExplicitTruncation() throws {
+        for fields: [String: Any] in [
+            [:], ["sources": [indexed]], ["sources_truncated": false],
+            ["sources": [], "sources_truncated": false],
+            ["sources": NSNull(), "sources_truncated": true],
+            ["sources": [indexed], "sources_truncated": NSNull()],
+            ["sources": [indexed], "sources_truncated": 1]
+        ] {
+            // Start with a note fixture to avoid injecting any default document fields.
+            var record = fields
+            record["kind"] = "document"
+            let data = try desktopFixture(kind: "working", recordOverrides: record)
+            XCTAssertThrowsError(try DesktopContextImport.preview(data: data, filename: "bad.json"),
+                                 "accepted incomplete document \(fields.keys)") {
+                XCTAssertEqual($0 as? WorkspaceError, .invalidDesktopContext)
+            }
+        }
+        for kind in ["working", "long_term", "project", "episode", "shared"] {
+            let data = try desktopFixture(kind: kind)
+            let preview = try DesktopContextImport.preview(data: data, filename: "note.json")
+            XCTAssertEqual(preview.metadata.desktopOrigin?.sources, [])
+        }
+        XCTAssertNoThrow(try previewDocument(Array(repeating: indexed, count: 16)))
+        XCTAssertThrowsError(try previewDocument(Array(repeating: indexed, count: 17)))
+    }
+
+    func testDocumentSourceKeysAndStatusRules() throws {
+        for status in ["indexed", "unavailable", "removed", "error"] {
+            var row = indexed
+            row["status"] = status
+            XCTAssertNoThrow(try previewDocument([row, manual, redacted]))
+        }
+        var hiddenManual = redacted
+        hiddenManual["source_version"] = NSNull()
+        XCTAssertNoThrow(try previewDocument([hiddenManual]))
+        for key in redacted.keys {
+            var incomplete = redacted
+            incomplete.removeValue(forKey: key)
+            XCTAssertThrowsError(try previewDocument([incomplete]), "missing \(key)")
+        }
+        let variants: [([String: Any], [String: Any])] = [
+            (indexed, ["status": "trusted"]), (indexed, ["status": "INDEXED"]),
+            (indexed, ["label": NSNull()]), (indexed, ["source_version": NSNull()]),
+            (indexed, ["relative_path": NSNull()]), (indexed, ["source": NSNull()]),
+            (indexed, ["label": "Demo", "source": ".kostcore/Demo/plans/note.md"]),
+            (indexed, ["label": "other"]), (indexed, ["source": "plans/note.md"]),
+            (indexed, ["relative_path": "other.md"]), (indexed, ["source_version": 0]),
+            (indexed, ["chunk": false]), (indexed, ["chunk": 0]),
+            (manual, ["source_version": 2]), (manual, ["source": "other.md"]),
+            (manual, ["label": "demo"]), (manual, ["source": NSNull(), "relative_path": NSNull()]),
+            (manual, ["source": "../outside", "relative_path": "../outside"]),
+            (redacted, ["source": "guide.md"]), (redacted, ["label": "demo"]),
+            (redacted, ["relative_path": "guide.md"]), (redacted, ["source_version": -1])
+        ]
+        for (base, mutation) in variants {
+            let row = base.merging(mutation) { _, value in value }
+            XCTAssertThrowsError(try previewDocument([indexed, row]), "accepted \(mutation)") {
+                XCTAssertEqual($0 as? WorkspaceError, .invalidDesktopContext)
+            }
+        }
+    }
+
+
+    func testNoteSourcePairAndExactReferenceKeys() throws {
+        let allowed = try desktopFixture(kind: "project", recordOverrides: ["sources": [], "sources_truncated": false])
+        XCTAssertNoThrow(try DesktopContextImport.preview(data: allowed, filename: "note.json"))
+        for fields: [String: Any] in [
+            ["sources": []], ["sources_truncated": false],
+            ["sources": NSNull(), "sources_truncated": NSNull()],
+            ["sources": [], "sources_truncated": true], ["sources": [indexed], "sources_truncated": false]
+        ] {
+            let data = try desktopFixture(kind: "project", recordOverrides: fields)
+            XCTAssertThrowsError(try DesktopContextImport.preview(data: data, filename: "bad.json"))
+        }
+        var extra = indexed
+        extra["permission"] = true
+        XCTAssertThrowsError(try previewDocument([extra]))
+    }
+
+    func testDuplicateProvenanceKeysAreRejectedEvenWhenEscaped() throws {
+        let data = try desktopFixture(recordOverrides: ["body": "Text: {\"status\": \"indexed\"} \\\\"])
+        XCTAssertNoThrow(try DesktopContextImport.preview(data: data, filename: "text.json"))
+        let text = String(decoding: data, as: UTF8.self)
+        for (key, duplicate) in [
+            ("\"sources\":", "\"sources\":[],\"sources\":"),
+            ("\"source_version\":", "\"source\\u005fversion\":1,\"source_version\":"),
+            ("\"status\":", "\"status\":\"manual\",\"status\":")
+        ] {
+            let changed = text.replacingOccurrences(of: key, with: duplicate)
+            XCTAssertNotEqual(changed, text)
+            XCTAssertThrowsError(try DesktopContextImport.preview(data: Data(changed.utf8), filename: "bad.json"))
+        }
+    }
+
+    func testSnapshotIdentityIncludesAllReferencesAndLocalScope() throws {
+        var changed = indexed
+        changed["source_version"] = 3
+        let first = try previewDocument([manual, indexed])
+        let second = try previewDocument([manual, changed])
+        let a = try XCTUnwrap(first.metadata.desktopOrigin)
+        let b = try XCTUnwrap(second.metadata.desktopOrigin)
+        XCTAssertNotEqual(a.snapshotID, b.snapshotID)
+        XCTAssertNotEqual(a.snapshotSummary, b.snapshotSummary)
+        XCTAssertTrue(b.snapshotSummary.contains("v3 indexed #1"))
+        let reordered = try previewDocument([changed, manual])
+        XCTAssertEqual(reordered.metadata.desktopOrigin?.snapshotID, b.snapshotID)
+        let repeated = try previewDocument([manual, changed, changed])
+        XCTAssertNotEqual(repeated.metadata.desktopOrigin?.snapshotID, b.snapshotID)
+        let refs = [manual, changed]
+        let variants: [[String: Any]] = [
+            ["project": "other"], ["id": "0123456789abcdef0123456789abcdee"],
+            ["version": 5], ["sources_truncated": true]
+        ]
+        for patch in variants {
+            let overrides: [String: Any] = ["sources": refs, "sources_truncated": false]
+            let data = try desktopFixture(recordOverrides: overrides.merging(patch) { _, value in value })
+            let p = try DesktopContextImport.preview(data: data, filename: "same.json")
+            XCTAssertNotEqual(p.metadata.desktopOrigin?.snapshotID, b.snapshotID)
+        }
+        for patch: [String: Any] in [
+            ["chunk": 2], ["status": "unavailable"],
+            ["label": "another", "source": ".kostcore/another/plans/note.md"],
+            ["relative_path": "other.md", "source": ".kostcore/demo/other.md"]
+        ] {
+            let row = changed.merging(patch) { _, value in value }
+            let alternate = try previewDocument([manual, row])
+            XCTAssertNotEqual(alternate.metadata.desktopOrigin?.snapshotID, b.snapshotID)
+            if patch["chunk"] != nil || patch["status"] != nil {
+                XCTAssertNotEqual(alternate.metadata.desktopOrigin?.snapshotSummary, b.snapshotSummary)
+            }
+        }
+
+        var state = Workspace()
+        let p = try state.addProject(name: "A")
+        let q = try state.addProject(name: "B")
+        for value in [first, second, reordered] {
+            try state.addNote(projectID: p.id, title: value.title, body: value.body, source: value.metadata)
+        }
+        XCTAssertEqual(Set(state.notes.map(\.id)).count, 3)
+        XCTAssertTrue(state.snapshotNumbers(in: q.id).isEmpty)
+        try state.addNote(projectID: q.id, title: second.title, body: second.body, source: second.metadata)
+        let repo = LocalRepository(file: try tempDirectory().appendingPathComponent("workspace.json"))
+        try repo.save(state)
+        let restored = try repo.load()
+        XCTAssertEqual(restored.snapshotNumbers(in: p.id), [a.snapshotID: 1, b.snapshotID: 2])
+        XCTAssertEqual(restored.snapshotNumbers(in: q.id), [b.snapshotID: 1])
+        XCTAssertEqual(restored.search(projectID: p.id, query: "Fixture").count, 3)
+        for (index, expected) in [(0, 2), (1, 3)] {
+            let text = try restored.context(projectID: p.id, noteID: restored.notes[index].id).text
+            XCTAssertTrue(text.contains("source version \(expected)"))
+        }
+    }
+
+    func testPreviouslySavedIncompleteDesktopMetadataStillLoads() throws {
+        let repo = LocalRepository(file: try tempDirectory().appendingPathComponent("workspace.json"))
+        var state = Workspace()
+        let p = try state.addProject(name: "Legacy")
+        let legacy = DesktopOrigin(recordID: "0123456789abcdef0123456789abcdef", project: "old",
+            kind: "document", version: 1, updated: "2027-01-01", notice: "Legacy",
+            sources: [], sourcesTruncated: false)
+        let meta = try SourceMetadata(filename: "legacy.json", byteCount: 333, kind: .desktopContext,
+                                      desktopOrigin: legacy)
+        try state.addNote(projectID: p.id, title: "Saved", body: "Preserve", source: meta)
+        try repo.save(state)
+        XCTAssertEqual(try repo.load(), state)
+    }
+
     func testDesktopContextMetadataInvariantAndLegacyStore() throws {
         XCTAssertThrowsError(try SourceMetadata(filename: "x.json", byteCount: 1, kind: .desktopContext))
         let preview = try DesktopContextImport.preview(data: desktopFixture(), filename: "x.json")

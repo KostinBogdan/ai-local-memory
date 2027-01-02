@@ -1,6 +1,6 @@
 # Apple companion verification / Проверки
 
-## Actually completed
+## Previous preview baseline
 
 Environment: Debian GNU/Linux 13, x86_64.
 Official Swift 6.4.4 (swift-6.4.4-RELEASE) toolchain obtained from Swift.org's
@@ -98,3 +98,30 @@ no network request; malformed/oversize JSON must show a failure with no new
 note. Verify the import button is reachable in compact mode and that note
 detail/context keep the stale provenance warning. Real Apple UI/signed
 sandbox has not been exercised for this patch.
+
+## P0 · Provenance and source versions / Источники и версии
+
+On Linux x86_64 with Swift 6.0.3, run the following from the Apple branch root.
+
+    swift test --package-path apple --scratch-path <isolated-build-directory>
+    swiftc -frontend -parse apple/App/*.swift apple/Sources/KostcoreCore/*.swift
+
+17 XCTest methods passed. Two regression methods first exposed 27 failed
+assertions against 262c6a22. Coverage includes missing, null, duplicate and
+inconsistent source fields, note compatibility, all source statuses, a second
+revision with unchanged record ID and body, reordered and repeated sources,
+project isolation and reading previously stored metadata. SwiftUI parsing
+checks syntax only. Xcode, simulator and physical-device verification remain open.
+
+For manual acceptance export a selected text document before and after adding
+a trailing newline. Verify the same record and different source versions appear
+as different snapshots in preview, list and details. Reopen the project and
+confirm both copies remain. A source-less document must fail without mutation.
+An ordinary note without source fields must open. Confirm no URL is activated.
+
+На Linux прошли 17 тестов Swift. Два из них сначала выявили 27 проваленных
+проверок в исходной версии 262c6a22. Вручную проверьте два экспорта одного
+текста до и после добавления перевода строки. В карточках должны различаться
+версии источника, после перезапуска сохраняются обе копии. Документ без
+источников отклоняется, обычная заметка импортируется. Ссылки неактивны.
+Проверен синтаксис SwiftUI. Сборка Xcode, симулятор и устройства не проверялись.

@@ -150,7 +150,7 @@ and freshness cannot be checked offline. Source references are inert text;
 absolute paths, traversal, backslashes and URI-style references are rejected.
 Text and URLs in the body are not executed or opened. No permission grants,
 account data, hidden fields, original absolute paths, network or remote
-records are imported. Unknown extra fields are discarded.
+records are imported. Extra record and envelope fields are discarded. Duplicate JSON keys and unknown fields inside a source are rejected.
 
 Cancel or malformed/unsupported input leaves the store unchanged. Confirm
 **Add locally** to create a new note with the original title/body in the
@@ -164,5 +164,23 @@ loading of local notes without desktop provenance remains supported.
 
 The prior source revision f54a619184c76cf4532d6e86d4e5ef4caaa54bc9 passed
 macOS-26/Xcode 26.6 CI (7 core tests, unsigned iOS Simulator/macOS builds).
-This new interchange patch has 11/11 portable Swift tests passing on Linux;
-the updated native SDK build and manual picker/preview test are still gates.
+The initial interchange patch passed 11 portable Swift tests on Linux.
+A new native SDK build and a manual picker/preview test are still required.
+
+### P0 · Distinguishing desktop source revisions
+
+A document needs a nonempty array of 1–16 sources and a boolean
+`sources_truncated`. Each entry must contain all six v1 fields with a consistent
+status, logical reference and positive chunk number. A synced reference requires
+a positive source revision. Manual references have a null label and revision.
+Redacted references hide the source, label and path. Their version may remain.
+Notes may omit both outer fields or use an empty array with false.
+
+The preview, list and details distinguish record version from source revisions,
+statuses and chunks. A project-local number groups the same declared origin,
+record ID, kind, record version and multiset of source fields, including truncation.
+Changing a source version creates another identity even if the excerpt is unchanged.
+Repeated explicit imports still create independent local notes. No copy is merged
+or overwritten. Old local data loads under the original stored-data rules.
+Desktop v1 supplies no original file hash. A matching identity cannot verify
+authenticity or freshness. Source details are inert text.

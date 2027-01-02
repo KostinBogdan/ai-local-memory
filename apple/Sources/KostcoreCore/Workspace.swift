@@ -150,6 +150,17 @@ public struct Workspace: Codable, Equatable, Sendable {
         return changed
     }
 
+    /// Ordinals in local insertion order, scoped to one project and independent
+    /// of search filters, note edits and the filename chosen for import.
+    public func snapshotNumbers(in projectID: UUID) -> [DesktopOrigin.SnapshotID: Int] {
+        var numbers: [DesktopOrigin.SnapshotID: Int] = [:]
+        for note in notes where note.projectID == projectID {
+            guard let identity = note.source?.desktopOrigin?.snapshotID else { continue }
+            if numbers[identity] == nil { numbers[identity] = numbers.count + 1 }
+        }
+        return numbers
+    }
+
     public func search(projectID: UUID, query: String) -> [LocalNote] {
         guard project(projectID) != nil else { return [] }
         let terms = query.split(whereSeparator: { $0.isWhitespace }).map(String.init)
