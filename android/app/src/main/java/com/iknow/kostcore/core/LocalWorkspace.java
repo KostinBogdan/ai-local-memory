@@ -124,8 +124,9 @@ public final class LocalWorkspace {
     /** Explicit destination, never inferred from untrusted originProject. Does not alter draft or send queue. */
     public void confirmImport(ContextBundle snapshot,Project chosenTarget){
         if(snapshot==null||chosenTarget==null)throw new IllegalArgumentException("Выберите пакет и локальный проект");
+        if(snapshot.legacyProvenance)throw new IllegalArgumentException("Для нового импорта нужен полный снимок с ПК");
         ArrayList<ContextBundle> list=imports.get(chosenTarget);
-        if(list.stream().anyMatch(x->x.identity().equals(snapshot.identity())))throw new IllegalStateException("Эта исходная запись и версия уже импортированы; существующая копия не изменена");
+        if(list.stream().anyMatch(x->x.identity().equals(snapshot.identity())))throw new IllegalStateException("Эта версия записи с теми же источниками уже сохранена. Копия не изменена");
         if(list.size()>=MAX_IMPORTS)throw new IllegalStateException("Локальная очередь снимков заполнена; удалите одну копию");
         list.add(snapshot);
         // Ensure the exact private store can be persisted; roll back this mutation if over its global limit.
@@ -198,7 +199,7 @@ public final class LocalWorkspace {
                 int n=count(i,MAX_IMPORTS);HashSet<String> seen=new HashSet<>();
                 for(int j=0;j<n;j++){
                     int len=count(i,ContextBundle.MAX_BYTES);byte[] raw=new byte[len];i.readFully(raw);
-                    ContextBundle bundle=ContextBundle.parse(raw);
+                    ContextBundle bundle=ContextBundle.restorePrivateV2(raw);
                     if(!seen.add(bundle.identity()))throw new IOException("duplicate desktop snapshot");
                     w.imports.get(project).add(bundle);
                 }

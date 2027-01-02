@@ -15,7 +15,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
-import android.text.*;
+import android.text.Editable;
+import android.text.InputFilter;
+import android.text.TextWatcher;
 import android.util.AtomicFile;
 import android.util.Size;
 import android.view.*;
@@ -174,11 +176,11 @@ public final class MainActivity extends Activity {
         for(int i=0;i<items.size();i++){
             final int idx=i;ContextBundle bundle=items.get(i);
             add(c,text(bundle.title,15,INK,true));
-            add(c,text("ПК: "+bundle.originProject+" · v"+bundle.version+" · не проверен",12,MUTED,false));
+            add(c,text(bundle.snapshotLabel()+"\nНе проверен · состояние при экспорте",12,MUTED,false));
             two(c,"Просмотр",()->viewImported(bundle),"Удалить",()->{
                 final LocalWorkspace.Project target=state.active();
                 new AlertDialog.Builder(this).setTitle("Удалить локальный снимок?")
-                    .setMessage("Только эта копия в проекте «"+target.title+"». Исходный JSON и память ПК не меняются.")
+                    .setMessage(bundle.snapshotLabel()+"\nТолько эта копия в проекте «"+target.title+"». Исходный JSON и память ПК не меняются.")
                     .setNegativeButton("Отмена",null).setPositiveButton("Удалить",(dialog,which)->{
                         List<ContextBundle> now=state.imported();
                         if(state.active()==target&&idx<now.size()&&now.get(idx)==bundle){state.removeImported(idx);save();render();}

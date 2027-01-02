@@ -1,6 +1,6 @@
 # Android companion acceptance / Приёмка
 
-## Verified on current cloud executor
+## Previous preview baseline
 
 - `bash scripts/test-core.sh`: 79/79 dependency-free state machine and desktop import checks. OpenJDK runtime 21, built-in compiler module (no CLI javac/ct.sym); JDK17 CI will use --release 17.
 - `bash scripts/verify-source.sh`: Java grammar parse (including Activity), XML parse, manifest no requested permissions, backup disabled, no background components, explicit intents, shell syntax.
@@ -47,3 +47,24 @@ Remaining device acceptance:
 7. On a fresh test channel with the same stable developer certificate, test an in-place v1-to-v2 upgrade and verify a synthetic draft, queue and snapshot survive. Current CI debug keys differ; this is NOT a verified upgrade path. Android Backup is disabled and single-packet export is not a full backup: do not uninstall an existing copy merely to test a newer APK.
 
 RU: APK ревизии `5dde7b3` уже собран и проверен в CI. Далее выполнить описанные проверки на тестовом Android, сначала на синтетических данных. Импорт одного выбранного JSON создаёт неподтверждённую локальную копию; URL и команды не выполняются, доступ к очкам, облакам и ПК не предоставляется. Проверка миграции реальных установок требует одинакового сертификата. Не удалять существующую копию: Android Backup отключён, экспорт одного пакета не заменяет полную резервную копию.
+
+## P0 provenance regression / Проверка происхождения снимков
+
+Run `bash scripts/test-core.sh` and `bash scripts/verify-source.sh` from android/.
+The revised core covers 106 checks. This includes restoring a V2 fixture
+created by a27e5542, rejecting incomplete new imports, and reopening two
+snapshots whose only difference is the source revision. Device tests remain pending.
+
+Use a synthetic plan.txt. Index it, export its document, then append only a
+newline and index again. Export the same record. Check that the local destination
+shows distinct source versions and labels, the earlier body survives restart,
+and deleting one confirmed copy leaves the other. Confirm the other project,
+draft and queue are unchanged. Try the same JSON with its sources removed.
+No document should be added. A regular project note without sources must work.
+
+Для ручной проверки экспортируйте тестовый plan.txt, добавьте перевод строки,
+повторите индексацию и экспорт. При неизменном тексте карточки должны показывать
+разные версии источника. Перезапустите приложение и удалите одну копию
+с подтверждением. Проверьте вторую копию, другой проект, очередь и черновик.
+Документ без источников должен отклоняться, обычная заметка должна открываться.
+Проверки на устройстве ещё предстоят.

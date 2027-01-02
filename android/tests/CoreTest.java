@@ -7,6 +7,9 @@ public final class CoreTest{
     static int passes;
     static void yes(boolean condition,String name){if(!condition)throw new AssertionError(name);passes++;System.out.println("PASS "+name);}
     static void rejects(Class<? extends Throwable> type,Action a,String name){try{a.run();throw new AssertionError("accepted: "+name);}catch(Throwable e){if(!type.isInstance(e))throw new AssertionError(name,e);passes++;System.out.println("PASS "+name);}}
+    static ContextBundle snapshot(String json)throws IOException{
+        return ContextBundle.parse(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
     public static void main(String[] args)throws Exception{
         LocalWorkspace w=new LocalWorkspace();
         rejects(IllegalStateException.class,w::preview,"empty packet denied");
@@ -131,6 +134,62 @@ public final class CoreTest{
         yes(legacy.current().text().equals("Legacy Mayak draft")&&legacy.queue().size()==1&&legacy.queue().get(0).attachments.get(0).name.equals("legacy.txt"),"V1 state migration preserves queue and drafts");
         LocalWorkspace migrated=LocalWorkspace.decode(legacy.encode());
         yes(migrated.current().text().equals("Legacy Mayak draft")&&migrated.queue().get(0).text.equals("Legacy synthetic queue"),"V1 to V2 encode/decode preserves prior records");
+
+        // Same desktop record and chunk, but a new source version (e.g. trailing newline on disk).
+        String docBase=note.replace("\"kind\":\"project\"","\"kind\":\"document\"");
+        String ref="{\"source\":\".kostcore/demo/a.md\",\"label\":\"demo\",\"relative_path\":\"a.md\",\"chunk\":1,\"source_version\":1,\"status\":\"indexed\"}";
+        String manual="{\"source\":\"b.md\",\"label\":null,\"relative_path\":\"b.md\",\"chunk\":2,\"source_version\":null,\"status\":\"manual\"}";
+        String refs="\"sources\":["+ref+","+manual+"],\"sources_truncated\":false,";
+        String first=docBase.replace("\"updated\":",refs+"\"updated\":");
+        ContextBundle one=snapshot(first);
+        ContextBundle two=snapshot(first.replace("\"source_version\":1","\"source_version\":2"));
+        yes(one.version==two.version&&one.id.equals(two.id)&&one.body.equals(two.body)&&
+                !one.identity().equals(two.identity()),"source-only revision changes snapshot identity");
+        yes(!one.snapshotLabel().equals(two.snapshotLabel())&&one.snapshotLabel().contains("v1 indexed")&&
+                two.snapshotLabel().contains("v2 indexed"),"cards show source revisions independently of record version");
+        for(String invalid:Arrays.asList(docBase,
+                first.replace("\"sources_truncated\":false,",""),
+                first.replace("["+ref+","+manual+"]","[]"),
+                first.replace("["+ref+","+manual+"]","null"),
+                first.replace("\"sources_truncated\":false","\"sources_truncated\":0"),
+                first.replace("\"label\":null,",""),first.replace("\"source_version\":null,",""),
+                first.replace("\"source_version\":1","\"source_version\":null"),
+                first.replace("\"kind\":\"document\"","\"kind\":\"working\""),
+                note.replace("\"updated\":","\"sources\":[],\"updated\":"))){
+            rejects(IOException.class,()->snapshot(invalid),"reject absent, mistyped or inconsistent provenance");
+        }
+        yes(snapshot(note.replace("\"updated\":","\"sources\":[],\"sources_truncated\":false,\"updated\":")).identity()
+                .equals(noteBundle.identity()),"empty explicit pair is equivalent for notes");
+        ContextBundle reordered=snapshot(first.replace(ref+","+manual,manual+","+ref).replace("\"record\":","\"record\" :\n"));
+        yes(reordered.identity().equals(one.identity()),"source order and JSON whitespace do not define identity");
+        for(String changed:Arrays.asList(first.replace("indexed","unavailable"),first.replace("a.md","c.md"),
+                first.replace("\"chunk\":2","\"chunk\":3"),first.replace("false","true"),
+                first.replace(manual,manual+","+manual))){
+            ContextBundle changedSource=snapshot(changed);
+            yes(!changedSource.identity().equals(one.identity())&&!changedSource.snapshotLabel().equals(one.snapshotLabel()),
+                    "all references, status, truncation and multiplicity affect identity and card");
+        }
+        LocalWorkspace versions=new LocalWorkspace();versions.setText("draft");
+        versions.confirmImport(one,versions.active());versions.confirmImport(two,versions.active());
+        rejects(IllegalStateException.class,()->versions.confirmImport(reordered,versions.active()),"duplicate with reordered sources rejected");
+        rejects(IllegalStateException.class,()->versions.confirmImport(snapshot(first.replace("Note body","changed")),versions.active()),
+                "same revision and references cannot silently replace body");
+        versions.confirmImport(one,LocalWorkspace.Project.ATLAS);
+        LocalWorkspace again=LocalWorkspace.decode(versions.encode());
+        yes(again.imported().size()==2&&again.imported().get(1).identity().equals(two.identity())&&
+                again.queue().isEmpty()&&again.current().text().equals("draft"),"both revisions and draft survive restart");
+        yes(again.removeImported(0)&&again.imported().get(0).identity().equals(two.identity()),"remove only selected revision");
+        again.selectProject(LocalWorkspace.Project.ATLAS);
+        yes(again.imported().size()==1&&again.imported().get(0).identity().equals(one.identity()),"same snapshot isolated per local target");
+        // Synthetic state encoded by the original a27e5542 core with a source-less document.
+        byte[] oldBytes=Base64.getDecoder().decode("S0NSMgAAAAAAAAAAAAAAAQAAAAAAAAABAANvbGQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAA2HsiZm9ybWF0IjoiaWtub3cta29zdGNvcmUtY29udGV4dC12MSIsInJlY29yZCI6eyJpZCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwicHJvamVjdCI6ImRlbW8iLCJraW5kIjoiZG9jdW1lbnQiLCJ0aXRsZSI6ImRlbW8iLCJib2R5IjoibGVnYWN5IiwidmVyc2lvbiI6MSwidXBkYXRlZCI6IjIwMjctMDEtMDFUMTI6MDA6MDBaIn0sIm5vdGljZSI6InRlc3QifQAAAAA=");
+        LocalWorkspace oldV2=LocalWorkspace.decode(oldBytes);
+        ContextBundle incomplete=oldV2.imported().get(0);
+        yes(incomplete.legacyProvenance&&incomplete.snapshotLabel().contains("неполные")&&
+                oldV2.current().text().equals("old")&&Arrays.equals(oldBytes,oldV2.encode()),"preserve old V2 bytes and label incomplete metadata");
+        rejects(IOException.class,()->ContextBundle.parse(incomplete.bytes()),"legacy document cannot pass as new import");
+        rejects(IllegalArgumentException.class,()->oldV2.confirmImport(incomplete,LocalWorkspace.Project.ATLAS),
+                "legacy restoration cannot authorize cross-project import");
 
         System.out.println("TOTAL PASS "+passes+" pure Java checks");
     }

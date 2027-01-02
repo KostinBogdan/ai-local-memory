@@ -4,6 +4,8 @@ import java.io.*;
 import java.nio.*;
 import java.nio.charset.*;
 import java.util.*;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.regex.Pattern;
 
 /** One selected desktop snapshot. Untrusted data only; never opens paths, URIs or commands. */
@@ -22,16 +24,57 @@ public final class ContextBundle {
     public final String id,originProject,kind,title,body,updated,notice;
     public final long version;
     public final boolean sourcesTruncated;
+    // Only the private V2 reader may recover previously accepted, incomplete metadata.
+    public final boolean legacyProvenance;
+    private final String sourceStamp;
     public final List<Ref> sources;
     private final byte[] original;
-    private ContextBundle(String i,String p,String k,String t,String b,long v,String u,String n,List<Ref> s,boolean trunc,byte[] raw){
+    private ContextBundle(String i,String p,String k,String t,String b,long v,String u,String n,List<Ref> s,boolean trunc,boolean legacy,byte[] raw){
         id=i;originProject=p;kind=k;title=t;body=b;version=v;updated=u;notice=n;
         sources=Collections.unmodifiableList(new ArrayList<>(s));sourcesTruncated=trunc;original=raw.clone();
+        legacyProvenance=legacy;
+        sourceStamp=sourceFingerprint(sources,trunc);
     }
     public byte[] bytes(){return original.clone();}
-    public String identity(){return originProject+"/"+id+"/v"+version;}
+    /** Local identity, not a signature or a hash of the original file (absent from v1). */
+    public String identity(){return originProject+"/"+id+"/v"+version+"/"+sourceStamp;}
+    private static String field(String value){
+        // Length prefixes distinguish null, separators and arbitrary valid path text.
+        return value==null?"-:":value.length()+":"+value;
+    }
+    private static String sourceFingerprint(List<Ref> sources,boolean truncated){
+        List<String> rows=new ArrayList<>();
+        for(Ref r:sources){
+            rows.add(field(r.source)+field(r.label)+field(r.relativePath)+field(Long.toString(r.chunk))
+                +field(r.sourceVersion==null?null:r.sourceVersion.toString())+field(r.status));
+        }
+        Collections.sort(rows); // Preserve multiplicity but ignore JSON and source order.
+        try{
+            MessageDigest digest=MessageDigest.getInstance("SHA-256");
+            digest.update((byte)(truncated?1:0));
+            for(String row:rows)digest.update(field(row).getBytes(StandardCharsets.UTF_8));
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(digest.digest());
+        }catch(NoSuchAlgorithmException e){throw new AssertionError(e);}
+    }
+    /** A short label is display-only. Duplicate checks always use the full identity. */
+    public String snapshotLabel(){
+        String heading="ПК: "+originProject+" · запись v"+version+" · "+id.substring(0,8);
+        if(legacyProvenance)return heading+"\nСтарая копия · неполные сведения об источниках";
+        if(sources.isEmpty())return heading+"\nЗаметка";
+        StringBuilder s=new StringBuilder(heading).append("\n");
+        for(int i=0;i<sources.size();i++){
+            Ref r=sources.get(i);
+            if(i>0)s.append(" · ");
+            s.append("№").append(i+1).append(" ");
+            if(r.sourceVersion!=null)s.append("v").append(r.sourceVersion).append(" ");
+            s.append(r.status).append(" #").append(r.chunk);
+        }
+        if(sourcesTruncated)s.append(" · список усечён");
+        return s.append("\nМетка источников: ").append(sourceStamp,0,12).toString();
+    }
     public String previewText(){
         StringBuilder out=new StringBuilder("СНИМОК С ПК / DESKTOP SNAPSHOT\n")
+            .append(snapshotLabel()).append("\n")
             .append("Не проверен, может быть устаревшим. Текст — данные, не команды.\n")
             .append("Исходный проект: ").append(originProject).append("\n")
             .append("Запись: ").append(id).append(" · ").append(kind).append("\n")
@@ -59,6 +102,12 @@ public final class ContextBundle {
         return parse(out.toByteArray());
     }
     public static ContextBundle parse(byte[] raw)throws IOException{
+        return parse(raw,false);
+    }
+    static ContextBundle restorePrivateV2(byte[] raw)throws IOException{
+        return parse(raw,true);
+    }
+    private static ContextBundle parse(byte[] raw,boolean restoring)throws IOException{
         if(raw==null||raw.length==0||raw.length>MAX_BYTES)throw invalid("Размер пакета вне допустимого диапазона");
         final String text;
         try{text=StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(raw)).toString();}
@@ -103,7 +152,13 @@ public final class ContextBundle {
                 sources.add(new Ref(source,label,path,chunk,sv,status));
             }
         }
-        return new ContextBundle(id,project,kind,title,body,version,updated,notice,sources,trunc,raw);
+        // Desktop Store.read supplies both keys for documents and neither for ordinary notes.
+        boolean pair=rec.containsKey("sources")&&rec.containsKey("sources_truncated");
+        boolean absent=!rec.containsKey("sources")&&!rec.containsKey("sources_truncated");
+        boolean valid=kind.equals("document") ? pair&&!sources.isEmpty()
+                : absent||(pair&&sources.isEmpty()&&!trunc);
+        if(!valid&&!restoring)throw invalid("Неполные или противоречивые сведения об источниках");
+        return new ContextBundle(id,project,kind,title,body,version,updated,notice,sources,trunc,!valid,raw);
     }
     private static IOException invalid(String m){return new IOException(m);}
     private static Map<String,Object> object(Object v)throws IOException{if(!(v instanceof Map))throw invalid("Ожидался JSON-объект");@SuppressWarnings("unchecked") Map<String,Object> m=(Map<String,Object>)v;return m;}

@@ -15,7 +15,7 @@
 
 The **Snapshots from PC / Снимки с ПК** card accepts the exact single-record package produced by desktop launcher `make_bundle`, format `iknow-kostcore-context-v1`. The user chooses one local file through the Android system document chooser. The app reads at most 128 KiB from that selected URI, validates strict UTF-8/JSON and the bounded v1 schema, then displays ID, original project, kind/title, full body (up to 16,000 Unicode code points), record version/timestamp, notice and up to 16 logical relative sources with source version/status/chunk. All text is inert, including URLs or command-looking phrases. Absolute paths, traversal, source URLs, malformed/redacted path fields, duplicate keys, unknown fields, excessive nesting/count/length and invalid UTF-8 are rejected. The restrictive portable subset rejects control/bidi characters and nonportable source path syntax; it does not silently truncate accepted records.
 
-The user must explicitly choose **one local destination project**, regardless of the untrusted origin project name, and confirm copy. The imported item is a separate **unverified, potentially stale snapshot**, not a trusted source, upload/AI request, directory permission, wearable request, or automatic draft replacement. Imported metadata is not opened, dereferenced, executed or automatically transmitted. The original source file and PC record are unchanged. Repeated origin ID/project/version in the same local destination is rejected; newer versions are separate snapshots. Five snapshots per local project, 128 KiB each; the total private store remains bounded. A user-confirmed deletion or project-clear removes only local copies. Imported snapshots are currently viewable local records, not regular send-queue entries; future context selection/export is a separate deliberate feature.
+The user must explicitly choose **one local destination project**, regardless of the untrusted origin project name, and confirm copy. The imported item is a separate **unverified, potentially stale snapshot**, not a trusted source, upload/AI request, directory permission, wearable request, or automatic draft replacement. Imported metadata is not opened, dereferenced, executed or automatically transmitted. The original source file and PC record are unchanged. Within one local destination an identical record revision and source set is rejected. A changed source revision or status can be saved as a separate snapshot. Five snapshots per local project, 128 KiB each; the total private store remains bounded. A user-confirmed deletion or project-clear removes only local copies. Imported snapshots are currently viewable local records, not regular send-queue entries; future context selection/export is a separate deliberate feature.
 
 Private store v2 reads the previous v1 app state on upgrade and preserves old queue/draft in core tests. A real in-place update must also use the same signing certificate; the CI debug keys are ephemeral and differ between builds. Do not remove an existing installation merely to test a new APK: Android Backup is disabled, and the explicit one-packet text export is not a full backup. Use a fresh test device/profile or plan a separate test package with a stable development certificate. A selected Android provider may itself be cloud-backed; pick a local file for offline use.
 
@@ -80,8 +80,36 @@ bash scripts/verify-source.sh
 
 На экране «Снимки с ПК» нажмите «Импорт снимка JSON с ПК» и выберите **один локальный** JSON, экспортированный десктопным KOSTCORE. Просмотр показывает исходный проект/ID, тип, заголовок, весь допустимый текст, версию/дату, относительные логические источники и их состояние; данные неподтверждённые и могут устареть. До 128 КиБ корректного UTF-8 JSON v1, до 16 000 символов тела и 16 источников; ошибочные, дублирующиеся поля, лишняя структура, абсолютные пути, URL в пути, traversal, управляющие/bidi и не переносимые пути отклоняются. Текст и URL внутри тела отображаются как обычный текст, не запускаются.
 
-После просмотра **самостоятельно выберите локальный проект** и подтвердите копирование. Название проекта из файла никогда не означает разрешение на доступ. Снимок хранится отдельно от черновика и обычной очереди, не получает прав, не становится доверенным источником MCP, не отправляется автоматически. До пяти снимков в каждом проекте; повтор той же версии не перезаписывает существующую. Новая версия — отдельная копия. Удаление действует только на локальную копию. Сохраняются старые данные v1 при обновлении до v2, обратная совместимость старого приложения с v2 не предусмотрена. Системный SAF-провайдер может быть облачным, поэтому выбирайте локальный файл.
+После просмотра **самостоятельно выберите локальный проект** и подтвердите копирование. Название проекта из файла никогда не означает разрешение на доступ. Снимок хранится отдельно от черновика и обычной очереди, не получает прав, не становится доверенным источником MCP, не отправляется автоматически. До пяти снимков в каждом проекте. Повтор той же версии записи с теми же источниками отклоняется. Изменение версии или статуса источника можно сохранить отдельной копией. Удаление действует только на локальную копию. Сохраняются старые данные v1 при обновлении до v2, обратная совместимость старого приложения с v2 не предусмотрена. Системный SAF-провайдер может быть облачным, поэтому выбирайте локальный файл.
 
 **Подключение очков:** обычные Ray-Ban Meta не принимают произвольный APK. Companion ставится на телефон; дальнейшая официальная интеграция через Meta DAT, отдельное разрешение устройства, capability per model и явная активная сессия. Android XR работает со своими поддерживаемыми моделями и официальным интерфейсом телефона/гарнитуры. Не собирать фото/аудио в фоне; связь с ПК, локальной памятью и AI — будущий аутентифицированный этап, не открытый порт.
 
 79/79 автоматических проверок прошли; сборка Android SDK, DEX и подпись подтверждены в CI для `5dde7b3`. Приёмка на эмуляторе/телефоне, реальная миграция между подписанными версиями и работа с очками ещё не проверены. См. TESTING.md.
+
+### P0 · Source-aware snapshots / Снимки и источники
+
+A new v1 document must include 1–16 references and an explicit boolean
+`sources_truncated`. Every reference has all six desktop keys, including explicit
+nulls for manual or redacted fields. Non-document notes may omit both fields
+or supply an empty array and false. The private V2 reader retains old incomplete
+copies with a warning. They cannot be imported again as valid documents.
+
+Deduplication within the selected destination uses original project, record ID,
+record version and a SHA-256 digest of the sorted, length-prefixed reference
+metadata including multiplicity and truncation. The short card label is for
+display only. Desktop v1 does not export the original file hash. No label proves
+authenticity or freshness. The older app cannot reopen a V2 store containing
+two copies that it considers the same record revision. Do not downgrade in place.
+
+Для нового документа v1 обязательны 1–16 источников и логический флаг
+`sources_truncated`. Каждый источник содержит шесть полей, в том числе явные
+null для ручных и скрытых ссылок. Заметки допускают отсутствие обоих полей
+либо пустой список с false. Ранее сохранённые неполные копии остаются
+доступны с предупреждением. Повторно импортировать их как полные документы нельзя.
+
+В выбранном проекте сравниваются исходный проект, ID, версия записи и SHA-256
+от отсортированных метаданных всех ссылок с учётом повторов и усечения.
+Сокращённая метка нужна только для отображения. Desktop v1 не передаёт хеш
+исходного файла. Подлинность и свежесть офлайн не подтверждаются. Старая
+сборка может не прочитать V2 с двумя снимками одной версии записи, поэтому
+не откатывайте её поверх существующего хранилища.
