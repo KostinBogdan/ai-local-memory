@@ -57,8 +57,8 @@ WORDS = {
     'no-notes': ('No recent notes in this project.', 'Нет последних заметок в проекте.'),
     'export': ('Save selected context as JSON…', 'Сохранить выбранный контекст в JSON…'),
     'export-title': ('Save new local JSON file', 'Сохранить новый локальный JSON-файл'),
-    'export-warning': ('Export is manual and local. Nothing is sent to a chat.',
-                       'Экспорт вручную в локальный файл. В чат ничего не отправляется.'),
+    'export-warning': ('Export creates a local snapshot. It never updates or sends text to a chat.',
+                       'Экспорт сохраняет локальный снимок. Он не обновляется и не отправляется в чат.'),
     'source-refs': ('Source references (logical identifiers, not URLs)',
                     'Ссылки на источники (логические идентификаторы, не URL)'),
     'source-version': ('source version', 'версия источника'),
@@ -81,7 +81,7 @@ WORDS = {
     'search-done': ('Found {count} local results.', 'Найдено локальных результатов: {count}.'),
     'preview-done': ('Preview ready. Review before export.', 'Контекст готов. Проверьте перед экспортом.'),
     'context-done': ('Loaded {count} recent summaries.', 'Загружено кратких заметок: {count}.'),
-    'export-done': ('Selected context saved to a new local file.', 'Контекст сохранён в новый локальный файл.'),
+    'export-done': ('Snapshot saved. Re-indexing will not update this file.', 'Снимок сохранён. Переиндексация не изменит этот файл.'),
     'wait-close': ('Wait for the local operation to finish before closing.',
                    'Дождитесь окончания локальной операции перед закрытием.'),
     'stale-operation': ('Selection changed; previous result ignored.',
@@ -537,6 +537,10 @@ class MainWindow(QMainWindow):
         description = f"{self.t('kind-' + hit['kind'])} · {self.t('record-version')} {hit['version']}"
         if hit.get('sources'):
             first = hit['sources'][0]
+            # A replacement chunk can have record revision 1 even after a re-index.
+            version = first.get('source_version')
+            if version is not None:
+                description = f"{self.t('source-version')} {version} · " + description
             description += (' · ' + (first.get('relative_path') or '—') + ' · ' +
                             self._state_text(first.get('status', 'manual')))
         return hit['title'] + '\n' + description

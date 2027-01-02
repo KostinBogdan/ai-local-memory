@@ -190,3 +190,111 @@ class LauncherUITests(unittest.TestCase):
         self.assertEqual(self.win.results.count(),0)
         self.assertFalse(self.win.export_btn.isEnabled())
         self.assertIn('ignored',self.win.status_label.text())
+
+    def test_question_to_source_and_offline_snapshot(self):
+        import subprocess
+        import sys
+        from test_mcp_profiles import Session
+
+        question = 'Какой код утверждён для этикетки?'
+        relative = 'decisions/label.md'
+        a, b = 'demo-a', 'demo-b'
+        forbidden = 'СЕВЕР-99'
+        cli = Path(__file__).with_name('memory_cli.py').resolve()
+        self.env = dict(os.environ, AI_MEMORY_HOME=str(self.home), PYTHONUTF8='1')
+
+        def operator(*args):
+            return json.loads(subprocess.check_output(
+                [sys.executable, '-B', str(cli), *args], env=self.env, timeout=20))
+
+        def write(folder, marker):
+            path = folder / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('Для этикетки утверждён код ' + marker + '.', encoding='utf-8')
+
+        def call(tool, project, denied=False, **args):
+            reply = session.call(tool, project=project, **args)
+            self.assertNotIn(forbidden, json.dumps(reply, ensure_ascii=False))
+            self.assertEqual(reply.get('isError', False), denied, reply)
+            if not denied:
+                return json.loads(reply['content'][0]['text'])
+
+        self.choose_and_open()
+        other = self.root / 'Demo B'
+        write(other, forbidden)
+        self.assertEqual(operator('sync-folder', b, 'docs', str(other),
+                                  '--confirm-folder-access')['indexed'], 1)
+        blocked_id = operator('search', b, question)['hits'][0]['id']
+        operator('profile-set', 'reviewer', '--read', a, '--confirm-model-access')
+        session = Session(self, 'reviewer')
+        self.folder = self.root / 'Demo A'
+        write(self.folder, 'ЛАДОГА-17')
+        self.win.project_edit.setText(a)
+        self.win.source_label.setText('docs')
+        self.choose_folder()
+        target = self.root / 'snapshot.json'
+
+        def check(version, marker):
+            self.click(self.win.authorize_check)
+            self.click(self.win.sync_btn)
+            self.wait_idle()
+            self.assertEqual(self.win.last_sync['indexed'], 1)
+            self.assertFalse(self.win.export_btn.isEnabled())
+            self.win.query_edit.setText(question)
+            self.click(self.win.search_btn)
+            self.wait_idle()
+            self.assertEqual(self.win.results.count(), 1)
+            self.win.results.setCurrentRow(0)
+            self.click(self.win.preview_btn)
+            self.wait_idle()
+            preview = self.win.preview.toPlainText()
+            self.assertIn(marker, preview)
+            self.assertNotIn(forbidden, preview)
+            self.assertIn(relative, preview)
+            row = self.win.record
+            ref, = row['sources']
+            self.assertEqual((ref['relative_path'], ref['source_version'], ref['chunk'],
+                              ref['status']), (relative, version, 1, 'indexed'))
+            self.assertEqual(ref['source'], '.kostcore/docs/' + relative)
+            search = call('memory_search', a, query=question)
+            context = call('project_context', a, query=question)
+            for hits in (search['hits'], context['related']):
+                hit, = hits
+                self.assertEqual(hit['id'], row['id'])
+                self.assertEqual(hit['sources'], [ref])
+            call('memory_search', b, denied=True, query=question)
+            call('project_context', b, denied=True, query=question)
+            call('memory_read', b, denied=True, id=blocked_id)
+            call('memory_read', a, denied=True, id=blocked_id)
+            result = call('memory_read', a, id=row['id'])
+            self.assertEqual(result['sources'], [ref])
+            self.assertEqual(result['body'], row['body'])
+            return self.win.results.item(0).text()
+
+        first = check(1, 'ЛАДОГА-17')
+        with patch.object(QFileDialog, 'getSaveFileName', return_value=(str(target), 'JSON')):
+            self.click(self.win.export_btn)
+        self.wait_idle()
+        export_status = self.win.status_label.text()
+        saved = target.read_bytes()
+        bundle = json.loads(saved)
+        self.assertEqual(bundle['format'], 'iknow-kostcore-context-v1')
+        self.assertIn('snapshot', bundle['notice'].lower())
+        self.assertEqual(bundle['record']['project'], a)
+        self.assertNotIn(forbidden, saved.decode())
+        self.assertNotIn(str(self.root), str(bundle).replace('\\\\', '\\'))
+        self.assertEqual(bundle['record']['sources'], self.win.record['sources'])
+        self.assertEqual(set(bundle), {'format', 'notice', 'record'})
+        write(self.folder, 'ЛАДОГА-18')
+        second = check(2, 'ЛАДОГА-18')
+        self.assertEqual(target.read_bytes(), saved)
+        self.assertEqual(bundle['record']['sources'][0]['source_version'], 1)
+        self.assertIn('ЛАДОГА-17', bundle['record']['body'])
+        self.assertNotIn('ЛАДОГА-17', self.win.preview.toPlainText())
+        self.assertIn('source version 1', first)
+        self.assertIn('source version 2', second)
+        self.assertIn('snapshot', export_status.lower())
+        self.win.language.setCurrentIndex(1)
+        self.app.processEvents()
+        self.assertIn('версия источника 2', self.win.results.item(0).text().lower())
+        self.assertIn('снимок', self.win.export_warning.text().lower())

@@ -74,6 +74,33 @@ remain rejected; the app does not automatically follow untrusted links.
 8. The language switch changes the interface between English and Russian; it
    never translates or modifies stored text.
 
+## Check a question against a saved snapshot
+
+Run the following from the checkout with the desktop environment active.
+The test uses real Qt controls offscreen, temporary files, the operator CLI and
+a local MCP stdio process. It supplies file picker choices automatically.
+
+    python -B -m unittest -v test_launcher_ui.LauncherUITests.test_question_to_source_and_offline_snapshot
+
+1. Two synthetic projects use the same label `docs` and path `decisions/label.md`.
+   Demo A contains `ЛАДОГА-17`, Demo B contains `СЕВЕР-99`. The operator indexes
+   both. The MCP profile `reviewer` has read access only to `demo-a`.
+   The desktop runs as the local operator and is outside this MCP restriction.
+2. Search Demo A for “Какой код утверждён для этикетки?” (Which label code was
+   approved?). This is a keyword search. Preview the match and check the path,
+   chunk 1, source version 1 and text. MCP returns the same reference in
+   `memory_search` and `project_context.related`. Use `memory_read` for the text.
+   Demo B requests and its record ID in Demo A must be denied.
+3. Save the selected context once. Change A to `ЛАДОГА-18`, approve another
+   sync and search again. The first source shown is now version 2. A new chunk
+   can still be at record revision 1. Preview lists additional sources.
+4. The saved `iknow-kostcore-context-v1` JSON stays byte-for-byte unchanged.
+   Its format version, record revision and source version are separate.
+   For a mobile check, select that local file offline, review it, confirm the
+   target project and restart the app. Expect a snapshot of `ЛАДОГА-17` at
+   source version 1. A new desktop search reads the latest index. The desktop
+   test does not run a mobile app.
+
 ## Safety and scope
 
 - Select only data you are authorized to index. The SQLite database and backups
